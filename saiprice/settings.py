@@ -58,6 +58,7 @@ REST_FRAMEWORK = {
     # Anonymous only: the site has no user accounts.
     "DEFAULT_THROTTLE_CLASSES": ["rest_framework.throttling.AnonRateThrottle"],
     "DEFAULT_THROTTLE_RATES": {"anon": "60/hour"},
+    "NUM_PROXIES": config("NUM_PROXIES", default=0, cast=int),
 }
 
 # Trailing slash, no leading slash. Set on Render so the admin is not at the default path.
