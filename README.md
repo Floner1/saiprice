@@ -156,4 +156,4 @@ Django creates a throwaway test database, so the `DB_USER` in `.env` needs permi
 3. `scrape_listings --source homedy --pages 10`
 4. `snapshot_districts`
 
-Windows Task Scheduler runs it on a local schedule. The schedule lives in Task Scheduler, not in the repo. The script hardcodes the project path on line 1 and expects `venv\` and `scraper_run_reports\` to exist in the project root.
+Windows Task Scheduler runs it on a local schedule. The schedule lives in Task Scheduler, not in the repo. The script changes to its own folder on line 1, so it must stay in the project root, and it expects `venv\` and `scraper_run_reports\` to exist there.

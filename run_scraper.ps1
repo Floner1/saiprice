@@ -1,4 +1,4 @@
-Set-Location "D:\coding projects\saiprice"
+Set-Location $PSScriptRoot
 $timestamp = Get-Date -Format "yyyy-MM-dd_HHmm"
 $report = "scraper_run_reports\${timestamp}_crawl.txt"
 $env:PYTHONUNBUFFERED = "1"
