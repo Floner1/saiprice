@@ -92,6 +92,8 @@ Public pages show no agent name and no phone number. SaiPrice does not store age
 
 ## Setup
 
+Requires Python 3.13 and PostgreSQL.
+
 ```bash
 git clone https://github.com/Floner1/saiprice.git
 cd saiprice
@@ -101,10 +103,17 @@ venv\Scripts\activate      # Windows
 pip install -r requirements.txt
 ```
 
+Create the database:
+
+```bash
+psql -U postgres -c "CREATE DATABASE saiprice;"
+```
+
 Copy `.env.example` to `.env` (gitignored) in the project root and fill it in:
 
 ```
 SECRET_KEY=...
+DEBUG=True
 DB_NAME=...
 DB_USER=...
 DB_PASSWORD=...
@@ -112,29 +121,25 @@ DB_HOST=...
 DB_PORT=...
 ```
 
-`SECRET_KEY` has no default, so Django won't start without it. `.env.example` has a one-liner to generate one, and the deploy-hardening variables listed there all default to off for local development.
+`SECRET_KEY` has no default, so Django won't start without it. `.env.example` has a one-liner to generate one. A local `.env` needs `DEBUG=True`: `DEBUG` defaults to `False`, and with `ALLOWED_HOSTS` empty `runserver` refuses to start. The deploy-hardening variables in `.env.example` default to off, which is right for local development. Leave `ADMIN_URL` unset, a test checks its default.
 
-Then:
+Then, in this order:
 
 ```bash
 python manage.py migrate
 python manage.py tailwind build
-python manage.py scrape_listings --source alonhadat
-python manage.py score_listings
+python manage.py collectstatic --noinput
+python manage.py test listings
 python manage.py runserver
 ```
 
 `tailwind build` compiles `assets/css/tailwind.css`, which is gitignored and not shipped in the repo. Skip it and the dashboard loads unstyled. Rebuild after changing `tailwind_src/source.css`, or run `python manage.py tailwind watch` alongside `runserver` for live rebuilds during template work.
 
-### Tests
+`collectstatic` must run before the tests. The test runner turns `DEBUG` off, and the manifest static storage then fails any page that loads a stylesheet or image if no manifest exists. Django creates a throwaway test database, so the `DB_USER` in `.env` needs permission to create one.
 
-```bash
-python manage.py test listings
-```
+The database starts empty. Scraping is not part of setup: ask the owner before running any live crawl (`scrape_listings`, `scrape_offices`).
 
-Django creates a throwaway test database, so the `DB_USER` in `.env` needs permission to create one.
-
-### Commands
+## Commands
 
 | Command | What it does |
 |---|---|
