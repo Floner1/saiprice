@@ -162,3 +162,9 @@ The database starts empty. Scraping is not part of setup: ask the owner before r
 4. `snapshot_districts`
 
 Windows Task Scheduler runs it on a local schedule. The schedule lives in Task Scheduler, not in the repo. The script changes to its own folder on line 1, so it must stay in the project root, and it expects `venv\` and `scraper_run_reports\` to exist there.
+
+## License
+
+The code is under the [MIT License](LICENSE).
+
+The license does not cover the SaiPrice name and logo, or the saved third-party pages in `testdata/`. The Inter font keeps its own license, in [assets/fonts/OFL.txt](assets/fonts/OFL.txt).
