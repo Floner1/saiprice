@@ -19,8 +19,8 @@ LOW_PHOTOS_THRESHOLD = 3
 STALE_LISTING_THRESHOLD_DAYS = 90
 PRICE_GAP_PERCENTILE = 95
 # Under this many priced+predicted rows a percentile is noise, so the rule
-# sits out the run. The other two rules still run -- each scopes its own
-# population, and neither needs the model.
+# sits out the run. The other three rules still run -- each scopes its own
+# population, and none of them needs the model.
 PRICE_GAP_MIN_SAMPLE = 20
 
 
@@ -86,8 +86,8 @@ def _predictions(statuses):
     try:
         values = predict(frame)
     except Exception:
-        # A model failure must not take down low_photos/stale_listing, neither
-        # of which needs the model. Empty dict, run continues.
+        # A model failure must not take down low_photos, stale_listing or
+        # implausible_data, none of which needs the model. Empty dict, run continues.
         record(statuses, "inference_failed")
         return {}
     return {
@@ -127,7 +127,7 @@ def _price_gap_threshold(ratios):
 class Command(BaseCommand):
     help = (
         "Score active listings: ML predicted_price plus the "
-        "anomaly rules -- price_gap, low_photos and stale_listing."
+        "anomaly rules -- price_gap, low_photos, stale_listing and implausible_data."
     )
 
     def handle(self, *args, **options):
@@ -193,6 +193,19 @@ class Command(BaseCommand):
                     reason["stale_listing"] = {
                         "triggered": days > STALE_LISTING_THRESHOLD_DAYS,
                         "value": days,
+                    }
+                if listing.area_sqm is not None or listing.bedrooms is not None:
+                    tripped = [
+                        name
+                        for name, value, cap in (
+                            ("area_sqm", listing.area_sqm, MAX_AREA_SQM),
+                            ("bedrooms", listing.bedrooms, MAX_BEDROOMS),
+                        )
+                        if value is not None and value > cap
+                    ]
+                    reason["implausible_data"] = {
+                        "triggered": bool(tripped),
+                        "value": tripped,
                     }
                 if reason:
                     listing.is_anomaly = any(

@@ -182,6 +182,7 @@ Each run writes a `ScrapeRun`. `status_counts` is a dict of failure code to coun
 | `price_gap` | `(predicted - price) / price` is in the top 5% of this run | rows with both prices, and only if at least 20 exist |
 | `low_photos` | fewer than 3 images | rows with `images` not null |
 | `stale_listing` | more than 90 days on market | rows where days on market can be computed |
+| `implausible_data` | area over 500 m² or more than 10 bedrooms. `value` lists the fields that tripped | rows with an area or a bedroom count |
 
 The price-gap cutoff is a percentile recomputed each run, not a fixed percentage. A fixed value would hard-code an accuracy figure nobody has measured.
 

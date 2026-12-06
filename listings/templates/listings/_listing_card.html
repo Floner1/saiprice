@@ -10,12 +10,13 @@ risking an orphan " · " when it parses null.
     {# after:inset-0 stretches the hit area over the whole row: it holds no other link. #}
     <a href="{% url 'listing-detail' listing.pk %}"
        class="after:absolute after:inset-0 hover:text-accent" lang="vi">{{ listing.title }}</a>
-    {# Amber is reserved for the one price-specific rule; the other two are data-quality signals. #}
+    {# Amber is reserved for the one price-specific rule; the other three are data-quality signals. #}
     {% if listing.is_anomaly %}{% with r=listing.anomaly_reason %}
     <span class="mt-0.5 flex flex-wrap items-center gap-x-2">
     {% if r.price_gap.triggered %}<span class="text-sm font-medium text-price-text">Below estimate <span aria-hidden="true" class="text-lg leading-none">↓</span></span>{% endif %}
     {% if r.low_photos.triggered %}<span class="text-sm font-medium text-photos-text">Few photos <span aria-hidden="true" class="text-lg leading-none">∅</span></span>{% endif %}
     {% if r.stale_listing.triggered %}<span class="inline-flex items-center gap-1 text-sm font-medium text-age-text">Long on the market <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" class="h-3.5 w-3.5 shrink-0"><circle cx="8" cy="8" r="6.25"/><path d="M8 4.5V8l2.5 1.5"/></svg></span>{% endif %}
+    {% if r.implausible_data.triggered %}<span class="text-sm font-medium text-ink">Check details <span aria-hidden="true" class="text-lg leading-none">?</span></span>{% endif %}
     </span>
     {% endwith %}{% endif %}
   </h2>

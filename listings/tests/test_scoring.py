@@ -179,6 +179,68 @@ class StaleListingRuleTests(TestCase):
         )
 
 
+class ImplausibleDataRuleTests(TestCase):
+    """implausible_data: area_sqm over MAX_AREA_SQM or bedrooms over
+    MAX_BEDROOMS. images and posted_date stay None so no other rule runs."""
+
+    def _scored_listing(self, source_id, **overrides):
+        listing = _make_listing(
+            source_id=source_id,
+            url=f"https://alonhadat.com.vn/{source_id}.html",
+            **overrides,
+        )
+        _score()
+        listing.refresh_from_db()
+        return listing
+
+    def test_area_over_cap_triggers(self):
+        listing = self._scored_listing("id1", area_sqm=Decimal("900"))
+        self.assertEqual(
+            listing.anomaly_reason,
+            {"implausible_data": {"triggered": True, "value": ["area_sqm"]}},
+        )
+
+    def test_bedrooms_over_cap_triggers(self):
+        listing = self._scored_listing("id2", bedrooms=11)
+        self.assertEqual(
+            listing.anomaly_reason,
+            {"implausible_data": {"triggered": True, "value": ["bedrooms"]}},
+        )
+
+    def test_values_at_the_caps_do_not_trigger(self):
+        listing = self._scored_listing(
+            "id3", area_sqm=Decimal("500"), bedrooms=10
+        )
+        self.assertFalse(listing.is_anomaly)
+        self.assertEqual(
+            listing.anomaly_reason,
+            {"implausible_data": {"triggered": False, "value": []}},
+        )
+
+    def test_row_with_neither_field_gets_no_entry(self):
+        listing = self._scored_listing("id4", images=["a.jpg"])
+        self.assertNotIn("implausible_data", listing.anomaly_reason)
+
+    def test_triggered_row_is_an_anomaly(self):
+        listing = self._scored_listing("id5", area_sqm=Decimal("900"))
+        self.assertTrue(listing.is_anomaly)
+
+    def test_rerun_leaves_state_unchanged(self):
+        listing = self._scored_listing("id6", area_sqm=Decimal("900"), bedrooms=11)
+        _score()
+        rerun = Listing.objects.get(pk=listing.pk)
+        self.assertTrue(rerun.is_anomaly)
+        self.assertEqual(
+            rerun.anomaly_reason,
+            {
+                "implausible_data": {
+                    "triggered": True,
+                    "value": ["area_sqm", "bedrooms"],
+                }
+            },
+        )
+
+
 class AnomalyScoredAtTests(TestCase):
     """anomaly_scored_at dates anomaly_reason's stored values, so a reader can
     tell how far they have drifted from live fields like days_on_market."""

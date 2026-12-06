@@ -40,7 +40,7 @@ Figures as of 2026-11-16.
 ## How it works
 
 - `scrape_listings` crawls one source per run and upserts each listing on `(source_site, source_id)`. A price change writes a `PriceHistory` row.
-- `score_listings` predicts an asking price for alonhadat sale listings and runs three anomaly rules. `snapshot_districts` stores the day's district medians.
+- `score_listings` predicts an asking price for alonhadat sale listings and runs four anomaly rules. `snapshot_districts` stores the day's district medians.
 - [ARCHITECTURE.md](ARCHITECTURE.md) covers the crawl, upsert, delisting, scoring and model in detail.
 
 ## API
@@ -58,7 +58,7 @@ Orderable by any field, `?ordering=price` or `?ordering=-price`, plus `?sort_by=
 Anomaly fields, populated by `score_listings`:
 
 - `is_anomaly` (boolean): true when any anomaly rule flagged the listing. Filterable: `GET /api/listings/?is_anomaly=true`.
-- `anomaly_reason` (dict or null): one key per rule that ran in the last scoring pass, each mapping to `{"triggered": bool, "value": ...}`. Three rules run: `price_gap` (the listing sits in the top 5% of `(predicted_price - price) / price` for that run, recomputed each run rather than a fixed cutoff), `low_photos` (fewer than 3 photos) and `stale_listing` (more than 90 days on market). A rule that couldn't run on a listing is absent from the dict, not written as `triggered: false`. `price_gap` needs both prices set and at least 20 comparable listings in the run. `low_photos` needs a parsed gallery. `stale_listing` needs a computable days on market. Null on listings not yet scored. Read-only, not filterable.
+- `anomaly_reason` (dict or null): one key per rule that ran in the last scoring pass, each mapping to `{"triggered": bool, "value": ...}`. Four rules run: `price_gap` (the listing sits in the top 5% of `(predicted_price - price) / price` for that run, recomputed each run rather than a fixed cutoff), `low_photos` (fewer than 3 photos), `stale_listing` (more than 90 days on market) and `implausible_data` (area over 500 m² or more than 10 bedrooms, with `value` listing the fields that tripped, such as `["area_sqm"]`). A rule that couldn't run on a listing is absent from the dict, not written as `triggered: false`. `price_gap` needs both prices set and at least 20 comparable listings in the run. `low_photos` needs a parsed gallery. `stale_listing` needs a computable days on market. `implausible_data` needs an area or a bedroom count. Null on listings not yet scored. Read-only, not filterable.
 
 A flagged listing:
 
@@ -69,7 +69,8 @@ A flagged listing:
   "anomaly_reason": {
     "price_gap": {"triggered": false, "value": -0.1375},
     "low_photos": {"triggered": true, "value": 0},
-    "stale_listing": {"triggered": false, "value": 9}
+    "stale_listing": {"triggered": false, "value": 9},
+    "implausible_data": {"triggered": false, "value": []}
   }
 }
 ```
