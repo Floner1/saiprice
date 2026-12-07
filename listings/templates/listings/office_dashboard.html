@@ -3,11 +3,11 @@
 
 {% block content %}
 <div class="lg:mx-auto lg:max-w-4xl">
-<h1 class="text-2xl mb-1">Office rents</h1>
+<h1 class="text-3xl mb-1">Office rents</h1>
 {% if not total %}
-<p class="text-sm text-muted">No office buildings have been crawled yet.</p>
+<p class="text-base text-muted">No office buildings have been crawled yet.</p>
 {% else %}
-<p class="text-sm text-muted mb-8">
+<p class="text-base text-muted mb-8">
   Asking rents from maisonoffice.vn, one broker's catalogue of Ho Chi Minh City
   office buildings, not signed leases. {{ priced }} of {{ total }} buildings
   publish a rent, and every rent figure below uses only those.
@@ -17,8 +17,8 @@
 </p>
 
 <section class="mb-12">
-  <h2 class="text-lg mb-1">Rent by grade</h2>
-  <p class="text-sm text-muted mb-4">
+  <h2 class="text-xl mb-1">Rent by grade</h2>
+  <p class="text-base text-muted mb-4">
     USD per m² per month. A building's rent is the midpoint of its quoted range.
     Each bar spans the middle half of a group's rents, the break in the bar is
     the median (printed beside it), and the last column counts the buildings
@@ -28,7 +28,7 @@
     {% for row in grades %}{% include "listings/_rent_row.html" %}{% endfor %}
   </ul>
   <div class="overflow-x-auto mt-6">
-    <table class="w-full text-sm tabular-nums whitespace-nowrap">
+    <table class="w-full text-base tabular-nums whitespace-nowrap">
       <thead class="text-muted">
         <tr class="border-b border-line">
           <th scope="col" class="py-1 pr-3 text-left font-normal">Grade</th>
@@ -51,7 +51,7 @@
       </tbody>
     </table>
   </div>
-  <p class="text-sm text-muted mt-2">
+  <p class="text-base text-muted mt-2">
     Service fee is the median among buildings that charge it on top of rent,
     in USD per m² per month. "Bundled" counts buildings whose fee is included
     in the rent.
@@ -59,8 +59,8 @@
 </section>
 
 <section class="mb-12">
-  <h2 class="text-lg mb-1">Rent by district</h2>
-  <p class="text-sm text-muted mb-4">
+  <h2 class="text-xl mb-1">Rent by district</h2>
+  <p class="text-base text-muted mb-4">
     Sorted by median.{% if district_axis %} Scale: 0 to {{ district_axis }} USD,
     tighter than the grade chart's, so read bar positions within one chart and
     compare across charts by the printed medians.{% endif %} Districts differ in
@@ -71,19 +71,19 @@
   </p>
   <ul>
     {% for row in districts %}{% include "listings/_rent_row.html" %}{% empty %}
-    <li class="text-sm text-muted">No district has {{ min_summary_n }} or more published rents yet.</li>
+    <li class="text-base text-muted">No district has {{ min_summary_n }} or more published rents yet.</li>
     {% endfor %}
   </ul>
   {% if thin_districts %}
-  <h3 class="text-sm mt-6 mb-1">Under {{ min_summary_n }} published rents</h3>
-  <p class="text-sm text-muted mb-2">
+  <h3 class="text-base mt-6 mb-1">Under {{ min_summary_n }} published rents</h3>
+  <p class="text-base text-muted mb-2">
     Too few for a middle half or a fair rank, so the full range is listed instead.
   </p>
   <ul>
     {% for row in thin_districts %}{% include "listings/_rent_row.html" %}{% endfor %}
   </ul>
   {% endif %}
-  <details class="mt-6 text-sm">
+  <details class="mt-6 text-base">
     <summary class="cursor-pointer text-muted">Every district as a table</summary>
     <div class="overflow-x-auto">
       <table class="w-full mt-2 tabular-nums whitespace-nowrap">
@@ -113,21 +113,21 @@
 </section>
 
 <section>
-  <h2 class="text-lg mb-1">What the source publishes</h2>
-  <p class="text-sm text-muted mb-4">
+  <h2 class="text-xl mb-1">What the source publishes</h2>
+  <p class="text-base text-muted mb-4">
     Buildings with each field filled in. A missing field means the page shows
     "<span lang="vi">Liên hệ</span>" (contact us), "<span lang="vi">Đang cập nhật</span>" (being updated) or nothing.
   </p>
   <ul>
     {% for field in coverage %}
-    <li class="py-1 border-b border-line text-sm" title="{{ field.count }} of {{ total }} buildings">
+    <li class="py-1 border-b border-line text-base" title="{{ field.count }} of {{ total }} buildings">
       <div class="flex flex-wrap items-center gap-x-3">
-        <span class="w-full sm:w-36 shrink-0">{{ field.label }}</span>
+        <span class="w-full sm:w-44 shrink-0">{{ field.label }}</span>
         <span class="flex-1 h-2 bg-line" aria-hidden="true">
           <span class="block h-2 rounded-r-sm bg-accent"
                 style="width: {% widthratio field.count total 100 %}%"></span>
         </span>
-        <span class="w-24 shrink-0 text-right tabular-nums">{{ field.count }} of {{ total }}</span>
+        <span class="w-28 shrink-0 text-right tabular-nums">{{ field.count }} of {{ total }}</span>
       </div>
       {% if field.bundled %}
       <div class="text-muted pl-4">{{ field.bundled }} of them say the fee is bundled into the rent</div>

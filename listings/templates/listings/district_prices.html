@@ -3,11 +3,11 @@
 
 {% block content %}
 <div class="lg:mx-auto lg:max-w-4xl">
-<h1 class="text-2xl mb-1">Price per m² by district</h1>
+<h1 class="text-3xl mb-1">Price per m² by district</h1>
 {% if not total %}
-<p class="text-sm text-muted">No apartment listings for sale have been seen in the last {{ fresh_days }} days.</p>
+<p class="text-base text-muted">No apartment listings for sale have been seen in the last {{ fresh_days }} days.</p>
 {% else %}
-<p class="text-sm text-muted mb-8">
+<p class="text-base text-muted mb-8">
   Median asking price per m² for apartments for sale on alonhadat.com.vn
   and homedy.com, seen in the last {{ fresh_days }} days, up to {% now "Y-m-d" %}. Asking prices, not sale prices. Listings with the
   same price, area and district count once. A project posted many times at
@@ -17,34 +17,34 @@
 </p>
 
 <section>
-  <h2 class="text-lg mb-1">Median asking price</h2>
-  <p class="text-sm text-muted mb-4">
+  <h2 class="text-xl mb-1">Median asking price</h2>
+  <p class="text-base text-muted mb-4">
     In triệu/m² (million VND per m²), highest first. The number after the
     dot counts the district's listings.{% if axis_top %} Scale: 0 to
     {{ axis_top }} triệu/m².{% endif %}
   </p>
   <ul>
     {% for row in districts %}
-    <li class="py-1 border-b border-line text-sm"
+    <li class="py-1 border-b border-line text-base"
         title="{{ row.district }}: median {{ row.median_price_per_sqm|floatformat:'0g' }} VND per m², middle half {{ row.p25_price_per_sqm|floatformat:'0g' }} to {{ row.p75_price_per_sqm|floatformat:'0g' }}, {{ row.distinct_count }} listings ({{ row.listing_count }} with reposts)">
       <div class="flex flex-wrap items-center gap-x-3">
-        <span class="w-full sm:w-36 shrink-0">{{ row.district }}</span>
+        <span class="w-full sm:w-44 shrink-0">{{ row.district }}</span>
         <span class="flex-1 h-2 bg-line" aria-hidden="true">
           <span class="block h-2 rounded-r-sm bg-accent"
                 style="width: {% widthratio row.median_million axis_top 100 %}%"></span>
         </span>
-        <span class="w-24 shrink-0 text-right tabular-nums">{{ row.median_million|floatformat:1 }} <span class="text-muted">· {{ row.distinct_count }}</span></span>
+        <span class="w-28 shrink-0 text-right tabular-nums">{{ row.median_million|floatformat:1 }} <span class="text-muted">· {{ row.distinct_count }}</span></span>
       </div>
     </li>
     {% empty %}
-    <li class="text-sm text-muted">No district has {{ min_summary_n }} or more listings yet.</li>
+    <li class="text-base text-muted">No district has {{ min_summary_n }} or more listings yet.</li>
     {% endfor %}
   </ul>
 
   {% if thin_districts %}
-  <h3 class="text-sm mt-6 mb-1">Under {{ min_summary_n }} listings</h3>
-  <p class="text-sm text-muted mb-2">Too few for a median worth printing, so only the count is shown.</p>
-  <ul class="text-sm">
+  <h3 class="text-base mt-6 mb-1">Under {{ min_summary_n }} listings</h3>
+  <p class="text-base text-muted mb-2">Too few for a median worth printing, so only the count is shown.</p>
+  <ul class="text-base">
     {% for row in thin_districts %}
     <li class="py-1 border-b border-line flex justify-between gap-3">
       <span>{{ row.district }}</span>
@@ -54,7 +54,7 @@
   </ul>
   {% endif %}
 
-  <details class="mt-6 text-sm">
+  <details class="mt-6 text-base">
     <summary class="cursor-pointer text-muted">Every district as a table</summary>
     <div class="overflow-x-auto">
       <table class="w-full mt-2 tabular-nums whitespace-nowrap">
