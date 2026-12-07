@@ -107,10 +107,10 @@ class DashboardListingDetailTests(TestCase):
         response = self.client.get(f"/listing/{listing.pk}/")
         self.assertRegex(response.content.decode(), r"Model estimate</p>\s*<p[^>]*>9 tỷ</p>")
         self.assertContains(response, "Flagged as anomaly")
-        self.assertContains(response, "low_photos")
-        self.assertContains(response, "triggered · value: 1")
-        self.assertContains(response, "stale_listing")
-        self.assertContains(response, "not triggered · value: 12")
+        self.assertContains(response, "Low photos")
+        self.assertContains(response, "Triggered · value: 1")
+        self.assertContains(response, "Stale listing")
+        self.assertContains(response, "Not triggered · value: 12")
 
     def test_renders_all_fields_populated(self):
         agent = Agent.objects.create(
@@ -168,6 +168,50 @@ class DashboardListingDetailTests(TestCase):
             is_active=False, delisted_at=timezone.now(),
         )
         self.assertEqual(self.client.get(f"/listing/{listing.pk}/").status_code, 404)
+
+
+class DashboardStatusFilterTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        def rule(**triggered):
+            return {code: {"triggered": on, "value": 0} for code, on in triggered.items()}
+
+        _make_listing(
+            source_id="s1", url="https://alonhadat.com.vn/s1.html", is_anomaly=True,
+            anomaly_reason=rule(price_gap=True, low_photos=False),
+        )
+        _make_listing(
+            source_id="s2", url="https://alonhadat.com.vn/s2.html", is_anomaly=True,
+            anomaly_reason=rule(price_gap=False, low_photos=True),
+        )
+        _make_listing(
+            source_id="s3", url="https://alonhadat.com.vn/s3.html",
+            anomaly_reason=rule(price_gap=False, low_photos=False),
+        )
+        _make_listing(source_id="s4", url="https://alonhadat.com.vn/s4.html")
+
+    def _ids(self, params):
+        response = self.client.get("/", params)
+        return response, [x.source_id for x in response.context["page_obj"]]
+
+    def test_one_status(self):
+        self.assertEqual(self._ids({"status": "price_gap"})[1], ["s1"])
+
+    def test_several_statuses_match_any(self):
+        self.assertCountEqual(
+            self._ids({"status": ["price_gap", "low_photos"]})[1], ["s1", "s2"]
+        )
+
+    def test_unknown_status_is_ignored(self):
+        self.assertCountEqual(
+            self._ids({"status": "nope"})[1], ["s1", "s2", "s3", "s4"]
+        )
+
+    def test_panel_uses_card_wording_and_keeps_selection(self):
+        response, _ = self._ids({"status": "low_photos"})
+        self.assertContains(response, "Few photos")
+        self.assertContains(response, 'value="low_photos" checked')
+        self.assertNotContains(response, 'value="price_gap" checked')
 
 
 class DashboardListingFilterTests(TestCase):
@@ -400,16 +444,17 @@ class DashboardAnomalyBadgeTests(TestCase):
             },
         )
         response = self.client.get("/")
-        self.assertContains(response, "Below estimate")
-        self.assertContains(response, "Few photos")
-        self.assertNotContains(response, "Long on the market")
+        # The status filter panel lists these words too, so match the card markup.
+        self.assertContains(response, "Below estimate <span")
+        self.assertContains(response, "Few photos <span")
+        self.assertNotContains(response, "Long on the market <svg")
 
     def test_no_badge_for_normal_listing(self):
         _make_listing(
             source_id="n1", url="https://alonhadat.com.vn/n1.html", is_anomaly=False,
         )
         response = self.client.get("/")
-        for chip in ("Below estimate", "Few photos", "Long on the market"):
+        for chip in ("Below estimate <span", "Few photos <span", "Long on the market <svg"):
             self.assertNotContains(response, chip)
 
 

@@ -62,6 +62,15 @@ class PageSlotsMixin:
         return ctx
 
 
+# Rule code -> the words the card shows for it, so the filter and the card agree.
+STATUS_CHOICES = [
+    ("price_gap", "Below estimate"),
+    ("low_photos", "Few photos"),
+    ("stale_listing", "Long on the market"),
+    ("implausible_data", "Check details"),
+]
+
+
 class ListingListView(PageSlotsMixin, ListView):
     queryset = Listing.objects.filter(is_active=True, source_site__in=PUBLIC_SOURCES)
     ordering = ["-id"]
@@ -73,6 +82,12 @@ class ListingListView(PageSlotsMixin, ListView):
             qs = qs.filter(district__in=districts)
         if property_types := [t for t in params.getlist("property_type") if t]:
             qs = qs.filter(property_type__in=property_types)
+        valid = {code for code, _ in STATUS_CHOICES}
+        if statuses := [s for s in params.getlist("status") if s in valid]:
+            flagged = Q()
+            for code in statuses:
+                flagged |= Q(**{f"anomaly_reason__{code}__triggered": True})
+            qs = qs.filter(flagged)
         if (min_price := _to_decimal(params.get("min_price"))) is not None:
             qs = qs.filter(price__gte=min_price)
         if (max_price := _to_decimal(params.get("max_price"))) is not None:
@@ -98,6 +113,11 @@ class ListingListView(PageSlotsMixin, ListView):
         ctx["property_types"] = Listing.PROPERTY_TYPE_CHOICES
         ctx["selected_districts"] = self.request.GET.getlist("district")
         ctx["selected_types"] = self.request.GET.getlist("property_type")
+        ctx["status_choices"] = STATUS_CHOICES
+        ctx["selected_statuses"] = self.request.GET.getlist("status")
+        ctx["selected_status_labels"] = [
+            label for code, label in STATUS_CHOICES if code in ctx["selected_statuses"]
+        ]
         return ctx
 
 

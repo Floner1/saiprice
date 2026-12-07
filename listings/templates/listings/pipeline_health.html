@@ -4,21 +4,21 @@
 {% block content %}
 <div class="lg:mx-auto lg:max-w-4xl">
 <h1 class="text-2xl mb-1">Pipeline health</h1>
-<p class="text-sm text-muted mb-8 lg:max-w-prose">
+<p class="text-sm text-muted mb-8">
   Crawl volume and model residuals, read straight from ScrapeRun and ScoringRun.
 </p>
 
 <section class="mb-12">
   <h2 class="text-lg mb-1">Listings seen per day</h2>
-  <p class="text-sm text-muted mb-4 lg:max-w-prose">
+  <p class="text-sm text-muted mb-4">
     Last 30 days. A day with no bar had no run at all: the gap is the signal,
     so empty days are shown rather than skipped.
   </p>
   <ul>
     {% for day in scrape_days %}
     <li class="flex items-center gap-3 py-1 border-b border-line text-sm"
-        title="{{ day.day|date:'Y-m-d' }} · {{ day.seen }} seen · {{ day.runs }} run{{ day.runs|pluralize }} · {{ day.status }}">
-      <span class="w-16 shrink-0 text-muted tabular-nums">{{ day.day|date:"M j" }}</span>
+        title="{{ day.day|date:'d/m/Y' }} · {{ day.seen }} seen · {{ day.runs }} run{{ day.runs|pluralize }} · {{ day.status }}">
+      <span class="w-16 shrink-0 text-muted tabular-nums">{{ day.day|date:"d/m" }}</span>
       <span class="flex-1 h-2 bg-line">
         {% if day.seen %}
         <span class="block h-2 rounded-r-sm bg-accent"
@@ -34,7 +34,7 @@
 
 <section class="mb-12">
   <h2 class="text-lg mb-1">Model error per scoring run</h2>
-  <p class="text-sm text-muted mb-4 lg:max-w-prose">
+  <p class="text-sm text-muted mb-4">
     Median absolute percentage error, predicted against listed price
     (lower is better, so a shorter bar is a better run).
     <strong class="text-ink">This is in-sample</strong>: the model is fit on
@@ -44,8 +44,8 @@
   <ul>
     {% for run in accuracy_runs %}
     <li class="flex items-center gap-3 py-1 border-b border-line text-sm"
-        title="{{ run.started_at|date:'Y-m-d H:i' }} · {{ run.median_ape_pct|floatformat:2 }}% over {{ run.n_compared }} listings · model {{ run.fingerprint|default:'unknown' }}">
-      <span class="w-16 shrink-0 text-muted tabular-nums">{{ run.started_at|date:"M j" }}</span>
+        title="{{ run.started_at|date:'d/m/Y H:i' }} · {{ run.median_ape_pct|floatformat:2 }}% over {{ run.n_compared }} listings · model {{ run.fingerprint|default:'unknown' }}">
+      <span class="w-16 shrink-0 text-muted tabular-nums">{{ run.started_at|date:"d/m" }}</span>
       <span class="flex-1 h-2 bg-line">
         <span class="block h-2 rounded-r-sm bg-accent"
               style="width: {% widthratio run.median_ape_pct accuracy_max 100 %}%"></span>
@@ -66,7 +66,7 @@
   {% for entry in recent_scrapes %}
   <div class="py-2 border-b border-line text-sm">
     <div class="flex justify-between">
-      <span>{{ entry.run.started_at|date:"Y-m-d H:i" }} · {{ entry.run.source_site }}</span>
+      <span>{{ entry.run.started_at|date:"d/m/Y H:i" }} · {{ entry.run.source_site }}</span>
       <span class="text-muted">{{ entry.status }}</span>
     </div>
     <div class="text-muted">
@@ -87,7 +87,7 @@
   {% for entry in recent_scorings %}
   <div class="py-2 border-b border-line text-sm">
     <div class="flex justify-between">
-      <span>{{ entry.run.started_at|date:"Y-m-d H:i" }}</span>
+      <span>{{ entry.run.started_at|date:"d/m/Y H:i" }}</span>
       <span class="text-muted">{{ entry.status }}</span>
     </div>
     <div class="text-muted">
