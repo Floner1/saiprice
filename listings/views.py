@@ -147,15 +147,47 @@ class PipelineHealthView(UserPassesTestMixin, TemplateView):
         return ctx
 
 
+def _comparison(rows, name, median, params):
+    """Two ranked rows picked by ?a= and ?b=, for the "asks about N times" line.
+
+    Rows come sorted dearest first, so an unknown or missing pick falls back
+    to the dearest and the cheapest. The sentence always names the dearer
+    one first, so it never reads "0.6 times as much". Every shown median is
+    above zero: the apartment floor and published rents see to that.
+    """
+    if len(rows) < 2:
+        return None
+    by_name = {r[name]: r for r in rows}
+    a = by_name.get(params.get("a"), rows[0])
+    b = by_name.get(params.get("b"), rows[-1])
+    dear, cheap = sorted((a, b), key=lambda r: -r[median])
+    ratio = dear[median] / cheap[median]
+    return {
+        "names": list(by_name),
+        "a": a[name],
+        "b": b[name],
+        "dear": dear[name],
+        "cheap": cheap[name],
+        "ratio": ratio,
+        "same": ratio < 1.05,
+    }
+
+
 class OfficeDashboardView(TemplateView):
     template_name = "listings/office_dashboard.html"
 
     def get_context_data(self, **kwargs):
-        return {**super().get_context_data(**kwargs), **office_dashboard()}
+        data = office_dashboard()
+        data["compare"] = _comparison(data["districts"], "label", "median", self.request.GET)
+        return {**super().get_context_data(**kwargs), **data}
 
 
 class DistrictPricesView(TemplateView):
     template_name = "listings/district_prices.html"
 
     def get_context_data(self, **kwargs):
-        return {**super().get_context_data(**kwargs), **district_dashboard()}
+        data = district_dashboard()
+        data["compare"] = _comparison(
+            data["districts"], "district", "median_million", self.request.GET
+        )
+        return {**super().get_context_data(**kwargs), **data}

@@ -1,0 +1,20 @@
+{# One labelled band: median above the notch, the band's ends below it. Takes bar (lead/low/high/span/median widths in %), median, p25, p75, places (decimals on the end labels) and optionally over (the band runs past the axis). pr-8 leaves room for a label or arrow past the track's right end. #}
+<span class="flex-1 pr-8 tabular-nums" aria-hidden="true">
+  <span class="flex text-sm font-semibold">
+    <span class="shrink-0" style="width: {{ bar.median }}%"></span>
+    {# A zero-width flex box centres its overflowing text on the notch. #}
+    <span class="flex w-0 justify-center whitespace-nowrap">{{ median|floatformat:1 }}</span>
+  </span>
+  <span class="relative flex h-2 my-0.5 bg-line">
+    <span style="width: {{ bar.lead }}%"></span>
+    <span class="rounded-l-sm bg-accent" style="width: {{ bar.low }}%"></span>
+    <span class="{% if not over %}rounded-r-sm {% endif %}bg-accent border-l-2 border-paper" style="width: {{ bar.high }}%"></span>
+    {% if over %}{# An SVG, not a text arrow: Windows draws U+25B6 as a colour emoji. #}
+    <svg viewBox="0 0 8 8" class="absolute left-full ml-0.5 h-2 w-2 text-accent" fill="currentColor"><path d="M0 0 8 4 0 8z"/></svg>{% endif %}
+  </span>
+  <span class="flex text-sm text-muted">
+    <span class="shrink-0 pr-1 text-right" style="width: {{ bar.lead }}%">{{ p25|floatformat:places }}</span>
+    <span class="shrink-0" style="width: {{ bar.span }}%"></span>
+    <span class="pl-1 whitespace-nowrap">{{ p75|floatformat:places }}</span>
+  </span>
+</span>

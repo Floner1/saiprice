@@ -100,7 +100,11 @@ def place(rows, top):
         if row["median"] is None:
             continue
         p25, median, p75 = edge(row["p25"]), edge(row["median"]), edge(row["p75"])
-        row["bar"] = {"lead": p25, "low": median - p25, "high": p75 - median}
+        row["bar"] = {
+            "lead": p25, "low": median - p25, "high": p75 - median,
+            # span (p25 to p75) and median (lead to the notch) place the labels.
+            "span": p75 - p25, "median": median,
+        }
 
 
 def coverage(buildings):

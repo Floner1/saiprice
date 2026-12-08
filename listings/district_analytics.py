@@ -90,6 +90,24 @@ def _million(vnd):
     return None if vnd is None else vnd / 1_000_000
 
 
+def band(p25, median, p75, top):
+    """Widths in % of the track: empty lead, p25 to median, median to p75.
+
+    `span` (p25 to p75) and `median` (lead to the notch) place the labels.
+
+    Width is the only inline style the templates allow, so the offset is an
+    empty lead span. Each edge is rounded once and the widths are differences
+    of edges, so the median notch never drifts. An edge past `top` stops at
+    the track end. Whole numbers, so a decimal comma can't reach a style.
+    """
+
+    def edge(value):
+        return min(round(value / top * 100), 100)
+
+    a, m, b = edge(p25), edge(median), edge(p75)
+    return {"lead": a, "low": m - a, "high": b - m, "span": b - a, "median": m}
+
+
 def dashboard(as_of=None):
     """Apartment rows for /districts/, split by whether a median means anything.
 
@@ -115,11 +133,17 @@ def dashboard(as_of=None):
         (r for r in rows if r["distinct_count"] < MIN_SUMMARY_N),
         key=lambda r: (-r["distinct_count"], r["district"]),
     )
+    # The axis follows the top median, not the top p75: one district's wide
+    # upper quartile would otherwise squash every other band to the left.
+    axis = math.ceil(shown[0]["median_million"] / 10) * 10 if shown else None
+    for row in shown:
+        row["bar"] = band(row["p25_million"], row["median_million"], row["p75_million"], axis)
+        row["over_axis"] = row["p75_million"] > axis
     return {
         "districts": shown,
         "thin_districts": thin,
         "total": sum(r["distinct_count"] for r in rows),
-        "axis_top": math.ceil(shown[0]["median_million"] / 10) * 10 if shown else None,
+        "axis_top": axis,
         "min_summary_n": MIN_SUMMARY_N,
         "fresh_days": FRESH_DAYS,
         "floor_million": APARTMENT_FLOOR_PER_SQM // 1_000_000,

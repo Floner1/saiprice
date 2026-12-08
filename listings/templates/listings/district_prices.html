@@ -7,33 +7,43 @@
 {% if not total %}
 <p class="text-base text-muted">No apartment listings for sale have been seen in the last {{ fresh_days }} days.</p>
 {% else %}
-<p class="text-base text-muted mb-8">
-  Median asking price per m² for apartments for sale on alonhadat.com.vn
-  and homedy.com, seen in the last {{ fresh_days }} days, up to {% now "Y-m-d" %}. Asking prices, not sale prices. Listings with the
-  same price, area and district count once. A project posted many times at
-  one starting price can pull a median. Apartments under {{ floor_million }}
-  triệu/m² are left out as likely rents or mistyped prices. District names
-  follow the listing sites, not an official unit.
+<p class="text-base text-muted mb-2">
+  Median asking price for apartments for sale, last {{ fresh_days }} days, in triệu/m² (million VND per m²).
 </p>
 
-<section>
-  <h2 class="text-xl mb-1">Median asking price</h2>
-  <p class="text-base text-muted mb-4">
-    In triệu/m² (million VND per m²), highest first. The number after the
-    dot counts the district's listings.{% if axis_top %} Scale: 0 to
-    {{ axis_top }} triệu/m².{% endif %}
+<details class="mb-8 text-base">
+  <summary class="cursor-pointer text-muted">How this is calculated</summary>
+  <p class="text-muted mt-2">
+    Listings come from alonhadat.com.vn and homedy.com, seen in the last
+    {{ fresh_days }} days, up to {% now "d/m/Y" %}. Asking prices, not sale prices. Listings with the same
+    price, area and district count once. A project posted many times at one
+    starting price can pull a median. Apartments under {{ floor_million }}
+    triệu/m² are left out as likely rents or mistyped prices. District names
+    follow the listing sites, not an official unit. The middle half is the
+    25th to 75th percentile.{% if axis_top %} Bars run from 0 to
+    {{ axis_top }} triệu/m². A band that runs past the end stops at the edge
+    with an arrow, and its label still shows the full figure.{% endif %}
   </p>
+</details>
+
+<section>
+  {% if compare %}{% include "listings/_compare.html" with what="per m²" %}{% endif %}
+  <h2 class="text-xl mb-1">Median asking price</h2>
+  <p class="text-base text-muted mb-3">Each bar spans the middle half of a district's listings. The number above is the median, the numbers below are the 25th and 75th percentile.</p>
+  <div class="flex items-end gap-x-3 pb-1 border-b border-ink text-base text-muted" aria-hidden="true">
+    <span class="hidden sm:block sm:w-44 shrink-0">District</span>
+    <span class="flex-1"></span>
+    <span class="w-16 shrink-0 text-right">Listings</span>
+  </div>
   <ul>
     {% for row in districts %}
-    <li class="py-1 border-b border-line text-base"
+    <li class="py-2 border-b border-line text-base"
         title="{{ row.district }}: median {{ row.median_price_per_sqm|floatformat:'0g' }} VND per m², middle half {{ row.p25_price_per_sqm|floatformat:'0g' }} to {{ row.p75_price_per_sqm|floatformat:'0g' }}, {{ row.distinct_count }} listings ({{ row.listing_count }} with reposts)">
-      <div class="flex flex-wrap items-center gap-x-3">
+      <span class="sr-only">{{ row.district }}: median {{ row.median_million|floatformat:1 }} triệu/m², middle half {{ row.p25_million|floatformat:0 }} to {{ row.p75_million|floatformat:0 }}, {{ row.distinct_count }} listings</span>
+      <div class="flex flex-wrap items-center gap-x-3" aria-hidden="true">
         <span class="w-full sm:w-44 shrink-0">{{ row.district }}</span>
-        <span class="flex-1 h-2 bg-line" aria-hidden="true">
-          <span class="block h-2 rounded-r-sm bg-accent"
-                style="width: {% widthratio row.median_million axis_top 100 %}%"></span>
-        </span>
-        <span class="w-28 shrink-0 text-right tabular-nums">{{ row.median_million|floatformat:1 }} <span class="text-muted">· {{ row.distinct_count }}</span></span>
+        {% include "listings/_band.html" with bar=row.bar median=row.median_million p25=row.p25_million p75=row.p75_million places=0 over=row.over_axis %}
+        <span class="w-16 shrink-0 text-right tabular-nums text-muted">{{ row.distinct_count }}</span>
       </div>
     </li>
     {% empty %}

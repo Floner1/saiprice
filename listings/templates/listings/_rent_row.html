@@ -1,14 +1,12 @@
 {% if row.median is not None %}
-<li class="flex flex-wrap items-center gap-x-3 py-1 border-b border-line text-base"
+<li class="py-2 border-b border-line text-base"
     title="{{ row.label }} · median {{ row.median|floatformat:1 }} · middle half {{ row.p25|floatformat:1 }}–{{ row.p75|floatformat:1 }} · {{ row.priced }} of {{ row.total }} buildings priced">
-  <span class="w-full sm:w-44 shrink-0">{{ row.label }}</span>
-  <span class="flex flex-1 h-2 bg-line" aria-hidden="true">
-    <span style="width: {{ row.bar.lead }}%"></span>
-    <span class="rounded-l-sm bg-accent" style="width: {{ row.bar.low }}%"></span>
-    <span class="rounded-r-sm bg-accent border-l-2 border-paper" style="width: {{ row.bar.high }}%"></span>
-  </span>
-  <span class="w-12 shrink-0 text-right tabular-nums">{{ row.median|floatformat:1 }}</span>
-  <span class="w-28 shrink-0 text-right text-muted tabular-nums">{{ row.priced }} of {{ row.total }}</span>
+  <span class="sr-only">{{ row.label }}: median {{ row.median|floatformat:1 }} USD, middle half {{ row.p25|floatformat:1 }} to {{ row.p75|floatformat:1 }}, {{ row.priced }} of {{ row.total }} buildings priced</span>
+  <div class="flex flex-wrap items-center gap-x-3" aria-hidden="true">
+    <span class="w-full sm:w-44 shrink-0">{{ row.label }}</span>
+    {% include "listings/_band.html" with bar=row.bar median=row.median p25=row.p25 p75=row.p75 places=1 %}
+    <span class="w-28 shrink-0 text-right text-muted tabular-nums">{{ row.priced }} of {{ row.total }}</span>
+  </div>
 </li>
 {% else %}
 <li class="flex flex-wrap items-center gap-x-3 py-1 border-b border-line text-base text-muted">

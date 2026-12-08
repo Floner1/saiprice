@@ -5,7 +5,7 @@ from itertools import count
 from django.test import TestCase
 from django.utils import timezone
 
-from listings.district_analytics import dashboard, district_stats
+from listings.district_analytics import band, dashboard, district_stats
 from listings.models import Listing
 from listings.tests.test_models import _make_listing
 
@@ -240,6 +240,23 @@ class DashboardTests(TestCase):
         (thin,) = data["thin_districts"]
         self.assertIsNone(thin["p25_million"])
         self.assertIsNone(thin["p75_million"])
+
+    def test_band_widths_are_differences_of_rounded_edges(self):
+        # Edges round to 11, 20, 31. Rounding each width on its own would give
+        # 11, 10, 10 and move the median notch one point right.
+        self.assertEqual(band(10.6, 20.2, 30.6, 100), {"lead": 11, "low": 9, "high": 11, "span": 20, "median": 20})
+
+    def test_band_past_the_axis_stops_at_the_track_end(self):
+        # Edges 42, 83 and 158, clipped to 100.
+        self.assertEqual(band(50, 100, 190, 120), {"lead": 42, "low": 41, "high": 17, "span": 58, "median": 83})
+
+    def test_rows_carry_a_band_and_say_when_it_runs_past_the_axis(self):
+        _fill("Quận 7", TY)  # 27.5 / 55 / 82.5 on a 60 axis
+
+        (row,) = dashboard()["districts"]
+
+        self.assertEqual(row["bar"], {"lead": 46, "low": 46, "high": 8, "span": 54, "median": 92})
+        self.assertTrue(row["over_axis"])
 
     def test_empty(self):
         data = dashboard()

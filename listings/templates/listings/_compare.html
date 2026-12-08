@@ -1,0 +1,15 @@
+{# The "asks about N times" line with two district pickers. Takes compare (from views._comparison) and what ("per m²" or "rent per m²"). A plain GET form: #compare brings the reader back to it after the reload. #}
+<form id="compare" method="get" action="#compare" class="mb-8">
+  <p class="text-xl font-semibold mb-3">{% if compare.a == compare.b %}Pick two different districts.{% elif compare.same %}{{ compare.a }} and {{ compare.b }} ask about the same {{ what }}.{% else %}{{ compare.dear }} asks about {{ compare.ratio|floatformat:1 }} times as much {{ what }} as {{ compare.cheap }}.{% endif %}</p>
+  <div class="flex flex-wrap items-center gap-x-3 gap-y-2 text-base">
+    <label for="compare-a" class="text-muted">Compare</label>
+    <select id="compare-a" name="a" class="h-11.5 border border-line bg-card px-2 text-base">
+      {% for n in compare.names %}<option value="{{ n }}"{% if n == compare.a %} selected{% endif %}>{{ n }}</option>{% endfor %}
+    </select>
+    <label for="compare-b" class="text-muted">with</label>
+    <select id="compare-b" name="b" class="h-11.5 border border-line bg-card px-2 text-base">
+      {% for n in compare.names %}<option value="{{ n }}"{% if n == compare.b %} selected{% endif %}>{{ n }}</option>{% endfor %}
+    </select>
+    <button type="submit" class="relative cursor-pointer py-3 font-medium after:absolute after:bottom-2 after:left-0 after:h-0.5 after:w-full after:will-change-transform after:origin-left after:bg-current after:transition-transform after:duration-500 after:ease-out motion-reduce:after:transition-none after:scale-x-0 hover:after:scale-x-100">Compare</button>
+  </div>
+</form>

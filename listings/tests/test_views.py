@@ -681,8 +681,72 @@ class DistrictPricesViewTests(TestCase):
         self.assertContains(response, "Quận 7")
         self.assertContains(response, "55.0")
         self.assertContains(response, "triệu/m²")
-        self.assertContains(response, 'style="width: 92%"')
+        self.assertContains(response, 'style="width: 46%"')
+        self.assertContains(response, 'style="width: 8%"')
+        self.assertContains(response, "middle half 28 to 83")
         self.assertContains(response, "55,000,000 VND per m²")
+
+    def test_band_past_the_axis_gets_the_arrow_and_loses_its_rounded_end(self):
+        _fill("Quận 7", TY)  # p75 82.5 on a 60 axis
+
+        html = self.client.get("/districts/").content.decode()
+
+        self.assertIn('class="bg-accent border-l-2 border-paper"', html)
+        self.assertIn('class="absolute left-full ml-0.5 h-2 w-2 text-accent"', html)
+
+    def test_headline_compares_the_dearest_and_cheapest_district(self):
+        _fill("Quận 7", TY)
+        _fill("Quận 2", 2 * TY)
+
+        html = " ".join(self.client.get("/districts/").content.decode().split())
+
+        self.assertIn("Quận 2 asks about 2.0 times as much per m² as Quận 7", html)
+
+    def test_one_district_gets_no_headline(self):
+        _fill("Quận 7", TY)
+
+        self.assertNotContains(self.client.get("/districts/"), "times as much")
+
+    def _sentence(self, **params):
+        html = " ".join(self.client.get("/districts/", params).content.decode().split())
+        return re.search(r'<p class="text-xl font-semibold[^"]*">(.*?)</p>', html).group(1)
+
+    def test_compare_two_picked_districts_names_the_dearer_first(self):
+        _fill("Quận 7", TY)  # 55
+        _fill("Quận 2", 2 * TY)  # 110
+        _fill("Quận 4", 1_500_000_000)  # 82.5
+
+        for a, b in (("Quận 7", "Quận 4"), ("Quận 4", "Quận 7")):
+            with self.subTest(a=a, b=b):
+                self.assertEqual(
+                    self._sentence(a=a, b=b),
+                    "Quận 4 asks about 1.5 times as much per m² as Quận 7.",
+                )
+
+    def test_compare_keeps_both_picks_selected(self):
+        _fill("Quận 7", TY)
+        _fill("Quận 2", 2 * TY)
+        _fill("Quận 4", 1_500_000_000)
+
+        html = self.client.get("/districts/", {"a": "Quận 4", "b": "Quận 7"}).content.decode()
+
+        self.assertRegex(html, r'(?s)name="a".*?<option value="Quận 4" selected>')
+        self.assertRegex(html, r'(?s)name="b".*?<option value="Quận 7" selected>')
+
+    def test_compare_the_same_district_twice_asks_for_two(self):
+        _fill("Quận 7", TY)
+        _fill("Quận 2", 2 * TY)
+
+        self.assertEqual(self._sentence(a="Quận 7", b="Quận 7"), "Pick two different districts.")
+
+    def test_compare_an_unknown_district_falls_back_to_the_extremes(self):
+        _fill("Quận 7", TY)
+        _fill("Quận 2", 2 * TY)
+
+        self.assertEqual(
+            self._sentence(a="<script>", b="Nowhere"),
+            "Quận 2 asks about 2.0 times as much per m² as Quận 7.",
+        )
 
     def test_states_the_price_floor_beside_the_other_filters(self):
         _fill("Quận 7", TY)

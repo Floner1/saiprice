@@ -7,23 +7,48 @@
 {% if not total %}
 <p class="text-base text-muted">No office buildings have been crawled yet.</p>
 {% else %}
-<p class="text-base text-muted mb-8">
-  Asking rents from maisonoffice.vn, one broker's catalogue of Ho Chi Minh City
-  office buildings, not signed leases. {{ priced }} of {{ total }} buildings
-  publish a rent, and every rent figure below uses only those.
-  Crawled {{ dates.crawled|date:"d/m/Y" }}{% if dates.edited_from %}. The source
-  last edited these pages between {{ dates.edited_from|date:"m/Y" }} and
-  {{ dates.edited_to|date:"m/Y" }}{% endif %}.
+<p class="text-base text-muted mb-2">
+  Asking rents for Ho Chi Minh City offices, in USD per m² per month. Crawled {{ dates.crawled|date:"d/m/Y" }}.
 </p>
+
+<details class="mb-8 text-base">
+  <summary class="cursor-pointer text-muted">How this is calculated</summary>
+  <div class="text-muted mt-2 space-y-2">
+    <p>
+      Rents come from maisonoffice.vn, one broker's catalogue of office
+      buildings. {{ priced }} of {{ total }} buildings
+      publish a rent, and every rent figure below uses only those. A
+      building's rent is the midpoint of its quoted range.{% if dates.edited_from %}
+      The source last edited these pages between {{ dates.edited_from|date:"m/Y" }}
+      and {{ dates.edited_to|date:"m/Y" }}.{% endif %}
+    </p>
+    <p>
+      The middle half is the 25th to 75th percentile.{% if grade_axis %} The grade
+      chart runs from 0 to {{ grade_axis }} USD{% if district_axis %} and the
+      district chart from 0 to {{ district_axis }} USD, so compare bar positions
+      within one chart and use the printed medians across charts{% endif %}.{% endif %}
+    </p>
+    <p>
+      Districts differ in grade mix, so check the grade chart before reading a
+      district's lead as a location premium. Quận 2 appears as the source files
+      it, apart from Thành phố Thủ Đức. District names are the source's legacy
+      districts, abolished on 01/07/2025 when Vietnam moved to two-tier local
+      government.
+    </p>
+  </div>
+</details>
 
 <section class="mb-12">
   <h2 class="text-xl mb-1">Rent by grade</h2>
-  <p class="text-base text-muted mb-4">
-    USD per m² per month. A building's rent is the midpoint of its quoted range.
-    Each bar spans the middle half of a group's rents, the break in the bar is
-    the median (printed beside it), and the last column counts the buildings
-    that publish a rent.{% if grade_axis %} Scale: 0 to {{ grade_axis }} USD.{% endif %}
+  <p class="text-base text-muted mb-3">
+    Each bar spans the middle half of a group's rents. The number above is the
+    median, the numbers below are the 25th and 75th percentile.
   </p>
+  <div class="flex items-end gap-x-3 pb-1 border-b border-ink text-base text-muted" aria-hidden="true">
+    <span class="hidden sm:block sm:w-44 shrink-0">Grade</span>
+    <span class="flex-1"></span>
+    <span class="w-28 shrink-0 text-right">Priced</span>
+  </div>
   <ul>
     {% for row in grades %}{% include "listings/_rent_row.html" %}{% endfor %}
   </ul>
@@ -32,9 +57,7 @@
       <thead class="text-muted">
         <tr class="border-b border-line">
           <th scope="col" class="py-1 pr-3 text-left font-normal">Grade</th>
-          <th scope="col" class="py-1 px-3 text-right font-normal">Median rent</th>
-          <th scope="col" class="py-1 px-3 text-right font-normal">Middle half</th>
-          <th scope="col" class="py-1 px-3 text-right font-normal">Typical floor, m²</th>
+          <th scope="col" class="py-1 px-3 text-center font-normal">Typical floor, m²</th>
           <th scope="col" class="py-1 pl-3 text-right font-normal">Service fee</th>
         </tr>
       </thead>
@@ -42,9 +65,7 @@
         {% for row in grades %}
         <tr class="even:bg-zebra">
           <th scope="row" class="py-1 pr-3 text-left font-normal">{{ row.label }}</th>
-          <td class="py-1 px-3 text-right">{{ row.median|floatformat:1|default:"-" }}</td>
-          <td class="py-1 px-3 text-right">{% if row.median is not None %}{{ row.p25|floatformat:1 }}–{{ row.p75|floatformat:1 }}{% else %}-{% endif %}</td>
-          <td class="py-1 px-3 text-right">{{ row.floor_median|floatformat:0|default:"-" }}</td>
+          <td class="py-1 px-3 text-center">{{ row.floor_median|floatformat:0|default:"-" }}</td>
           <td class="py-1 pl-3 text-right">{{ row.fee_median|floatformat:1|default:"-" }}{% if row.fee_bundled %} <span class="text-muted">· {{ row.fee_bundled }} bundled</span>{% endif %}</td>
         </tr>
         {% endfor %}
@@ -59,16 +80,16 @@
 </section>
 
 <section class="mb-12">
+  {% if compare %}{% include "listings/_compare.html" with what="rent per m²" %}{% endif %}
   <h2 class="text-xl mb-1">Rent by district</h2>
-  <p class="text-base text-muted mb-4">
-    Sorted by median.{% if district_axis %} Scale: 0 to {{ district_axis }} USD,
-    tighter than the grade chart's, so read bar positions within one chart and
-    compare across charts by the printed medians.{% endif %} Districts differ in
-    grade mix, so check the grade chart before reading a district's lead as a
-    location premium. Quận 2 appears as the source files it, apart from
-    Thành phố Thủ Đức.
-    District names are the source's legacy districts, abolished on 1 July 2025 when Vietnam moved to two-tier local government.
+  <p class="text-base text-muted mb-3">
+    Sorted by median, on a tighter scale than the grade chart.
   </p>
+  <div class="flex items-end gap-x-3 pb-1 border-b border-ink text-base text-muted" aria-hidden="true">
+    <span class="hidden sm:block sm:w-44 shrink-0">District</span>
+    <span class="flex-1"></span>
+    <span class="w-28 shrink-0 text-right">Priced</span>
+  </div>
   <ul>
     {% for row in districts %}{% include "listings/_rent_row.html" %}{% empty %}
     <li class="text-base text-muted">No district has {{ min_summary_n }} or more published rents yet.</li>
@@ -118,6 +139,11 @@
     Buildings with each field filled in. A missing field means the page shows
     "<span lang="vi">Liên hệ</span>" (contact us), "<span lang="vi">Đang cập nhật</span>" (being updated) or nothing.
   </p>
+  <div class="flex items-end gap-x-3 pb-1 border-b border-ink text-base text-muted" aria-hidden="true">
+    <span class="hidden sm:block sm:w-44 shrink-0">Field</span>
+    <span class="flex-1"></span>
+    <span class="w-28 shrink-0 text-right">Buildings</span>
+  </div>
   <ul>
     {% for field in coverage %}
     <li class="py-1 border-b border-line text-base" title="{{ field.count }} of {{ total }} buildings">
@@ -130,7 +156,8 @@
         <span class="w-28 shrink-0 text-right tabular-nums">{{ field.count }} of {{ total }}</span>
       </div>
       {% if field.bundled %}
-      <div class="text-muted pl-4">{{ field.bundled }} of them say the fee is bundled into the rent</div>
+      {# sm:ml-47 = the label column's sm:w-44 plus gap-x-3, so the note starts under the bar. #}
+      <div class="text-muted sm:ml-47">{{ field.bundled }} of them say the fee is bundled into the rent</div>
       {% endif %}
     </li>
     {% endfor %}

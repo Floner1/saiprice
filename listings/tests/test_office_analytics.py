@@ -95,7 +95,7 @@ class AxisAndPlaceTests(SimpleTestCase):
         # 11, 10, 10 and move the median notch one point right.
         row = _summary(10.6, 20.2, 30.6)
         place([row], 100)
-        self.assertEqual(row["bar"], {"lead": 11, "low": 9, "high": 11})
+        self.assertEqual(row["bar"], {"lead": 11, "low": 9, "high": 11, "span": 20, "median": 20})
 
     def test_place_skips_rows_without_quartiles(self):
         row = _summary(None, None, None)
@@ -194,6 +194,7 @@ class OfficeDashboardViewTests(TestCase):
         _save(99, district=None, grade=None)
         response = self.client.get("/offices/")
         self.assertContains(response, "Rent by grade")
+        self.assertContains(response, "How this is calculated")
         self.assertContains(response, "Quận 1")
         self.assertContains(response, "Not graded")
         self.assertContains(response, "No district")
@@ -203,3 +204,11 @@ class OfficeDashboardViewTests(TestCase):
         response = self.client.get("/offices/")
         self.assertContains(response, "No office buildings have been crawled yet.")
         self.assertNotContains(response, "Rent by grade")
+
+    def test_rows_label_the_median_and_the_band_ends(self):
+        for n in range(10):
+            _save(n, rent=10 + n)  # 11.75 / 14.5 / 17.25
+            _save(100 + n, rent=20 + n, district="Quận 3")
+        html = " ".join(self.client.get("/offices/").content.decode().split())
+        self.assertIn("Quận 1: median 14.5 USD, middle half 11.8 to 17.3", html)
+        self.assertIn("Quận 3 asks about 1.7 times as much rent per m² as Quận 1.", html)
