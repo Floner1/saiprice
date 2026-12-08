@@ -39,23 +39,23 @@
       {% endwith %}
       {% with n=selected_status_labels|length %}
       <details class="group col-span-2 w-full text-lg lg:col-span-1"{% if n %} open{% endif %}>
-        <summary class="flex cursor-pointer list-none items-center justify-between gap-2 border-b-2 border-accent py-3 [&::-webkit-details-marker]:hidden"><span>{% if n == 0 %}All statuses{% elif n == 1 %}{{ selected_status_labels.0 }}{% else %}{{ n }} statuses{% endif %}</span><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="h-5 w-5 shrink-0 text-accent transition-transform group-open:rotate-180 motion-reduce:transition-none"><path d="M4 6l4 4 4-4"/></svg></summary>
+        <summary class="flex cursor-pointer list-none items-center justify-between gap-2 border-b-2 border-accent py-3 [&::-webkit-details-marker]:hidden"><span>{% if n == 0 %}All flags{% elif n == 1 %}{{ selected_status_labels.0 }}{% else %}{{ n }} flags{% endif %}</span><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="h-5 w-5 shrink-0 text-accent transition-transform group-open:rotate-180 motion-reduce:transition-none"><path d="M4 6l4 4 4-4"/></svg></summary>
         <fieldset class="pt-1">
-          <legend class="sr-only">Statuses</legend>
+          <legend class="sr-only">Flags</legend>
           {% for value, label in status_choices %}
           <label class="flex cursor-pointer items-center gap-2 py-1.5"><input type="checkbox" name="status" value="{{ value }}"{% if value in selected_statuses %} checked{% endif %} class="accent-accent">{{ label }}</label>
           {% endfor %}
         </fieldset>
       </details>
       {% endwith %}
-      <input type="number" name="min_price" value="{{ request.GET.min_price }}" placeholder="Min price (VND)"
+      <input type="text" inputmode="numeric" autocomplete="off" data-vnd name="min_price" value="{{ request.GET.min_price }}" placeholder="Min price (VND)"
              class="h-13 w-full border-0 border-b-2 border-accent bg-transparent placeholder:text-muted py-3 text-lg">
-      <input type="number" name="max_price" value="{{ request.GET.max_price }}" placeholder="Max price (VND)"
+      <input type="text" inputmode="numeric" autocomplete="off" data-vnd name="max_price" value="{{ request.GET.max_price }}" placeholder="Max price (VND)"
              class="h-13 w-full border-0 border-b-2 border-accent bg-transparent placeholder:text-muted py-3 text-lg">
     </div>
     <div class="flex gap-6 text-base lg:flex-wrap lg:gap-y-0">
-      <button type="submit" class="relative cursor-pointer py-3 font-medium after:absolute after:bottom-2 after:left-0 after:h-0.5 after:w-full after:will-change-transform after:origin-left after:bg-current after:transition-transform after:duration-500 after:ease-out motion-reduce:after:transition-none after:scale-x-0 hover:after:scale-x-100">Filter</button>
-      <a href="{% url 'listing-list' %}" class="relative py-3 font-medium text-accent after:absolute after:bottom-2 after:left-0 after:h-0.5 after:w-full after:will-change-transform after:origin-left after:bg-current after:transition-transform after:duration-500 after:ease-out motion-reduce:after:transition-none after:scale-x-0 hover:after:scale-x-100">Clear</a>
+      <button type="submit" class="cursor-pointer py-3 font-medium text-muted transition-colors duration-300 hover:text-accent motion-reduce:transition-none">Filter</button>
+      <a href="{% url 'listing-list' %}" class="py-3 font-medium text-muted transition-colors duration-300 hover:text-accent motion-reduce:transition-none">Clear</a>
     </div>
   </form>
 

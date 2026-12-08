@@ -295,6 +295,12 @@ class DashboardListingFilterTests(TestCase):
     def test_search_matches_title(self):
         self.assertEqual(self._ids(self.client.get("/", {"q": "Phú Mỹ Hưng"})), ["f2"])
 
+    def test_filter_by_price_range_accepts_grouping_commas(self):
+        response = self.client.get(
+            "/", {"min_price": "3,000,000,000", "max_price": "6,000,000,000"}
+        )
+        self.assertEqual(self._ids(response), ["f3"])
+
     def test_invalid_price_is_ignored_not_500(self):
         response = self.client.get("/", {"min_price": "abc"})
         self.assertEqual(response.status_code, 200)
@@ -461,8 +467,20 @@ class DashboardAnomalyBadgeTests(TestCase):
         )
         _make_listing(source_id="pp2", url="https://alonhadat.com.vn/pp2.html")
         response = self.client.get("/", {"status": "price_premium"})
-        self.assertContains(response, "Above estimate <span")
+        self.assertContains(response, '<span class="text-base font-medium text-premium-text">Above estimate <span')
         self.assertEqual([x.source_id for x in response.context["page_obj"]], ["pp1"])
+
+    def test_above_estimate_detail_row_uses_its_own_colour(self):
+        listing = _make_listing(
+            source_id="pp3", url="https://alonhadat.com.vn/pp3.html", is_anomaly=True,
+            anomaly_reason={
+                "price_gap": {"triggered": True, "value": 0.4},
+                "price_premium": {"triggered": True, "value": 0.9},
+            },
+        )
+        html = self.client.get(f"/listing/{listing.pk}/").content.decode()
+        self.assertIn('<span class="font-semibold text-premium-text">Above estimate</span>', html)
+        self.assertIn('<span class="font-semibold text-price-text">Below estimate</span>', html)
 
     def test_no_badge_for_normal_listing(self):
         _make_listing(

@@ -32,7 +32,8 @@ def _to_decimal(value):
     if not value:
         return None
     try:
-        number = Decimal(value)
+        # The price fields group digits with commas as the reader types.
+        number = Decimal(value.replace(",", ""))
     except InvalidOperation:
         return None
     if not number.is_finite() or abs(number) >= Decimal("1e15"):

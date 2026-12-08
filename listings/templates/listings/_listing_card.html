@@ -15,7 +15,7 @@ risking an orphan " · " when it parses null.
   {% if listing.is_anomaly %}{% with r=listing.anomaly_reason %}
   <p class="flex flex-wrap items-center gap-x-2 lg:col-span-3 lg:row-start-2">
     {% if r.price_gap.triggered %}<span class="text-base font-medium text-price-text">Below estimate <span aria-hidden="true" class="text-xl leading-none">↓</span></span>{% endif %}
-    {% if r.price_premium.triggered %}<span class="text-base font-medium text-price-text">Above estimate <span aria-hidden="true" class="text-xl leading-none">↑</span></span>{% endif %}
+    {% if r.price_premium.triggered %}<span class="text-base font-medium text-premium-text">Above estimate <span aria-hidden="true" class="text-xl leading-none">↑</span></span>{% endif %}
     {% if r.low_photos.triggered %}<span class="text-base font-medium text-photos-text">Few photos <span aria-hidden="true" class="text-xl leading-none">∅</span></span>{% endif %}
     {% if r.stale_listing.triggered %}<span class="inline-flex items-center gap-1 text-base font-medium text-age-text">Long on the market <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" class="h-4 w-4 shrink-0"><circle cx="8" cy="8" r="6.25"/><path d="M8 4.5V8l2.5 1.5"/></svg></span>{% endif %}
     {% if r.implausible_data.triggered %}<span class="text-base font-medium text-ink">Check details <span aria-hidden="true" class="text-xl leading-none">?</span></span>{% endif %}

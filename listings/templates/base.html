@@ -13,9 +13,20 @@
 <meta name="theme-color" content="#F0F8F9">
 {% tailwind_css %}
 {# Hides the focus ring after a mouse or touch press until the next Tab. The rule that reads data-pointer is in source.css. #}
+{# Fields marked data-vnd keep only digits and group them with commas as the reader types, keeping the caret after the same digit. The server strips the commas. #}
 <script>
 addEventListener("pointerdown", () => { document.documentElement.dataset.pointer = ""; });
 addEventListener("keydown", (e) => { if (e.key === "Tab") delete document.documentElement.dataset.pointer; });
+function groupVnd(el) {
+  const caret = el === document.activeElement ? el.value.slice(0, el.selectionStart).replace(/\D/g, "").length : -1;
+  el.value = el.value.replace(/\D/g, "").replace(/^0+(?=\d)/, "").replace(/\B(?=(\d{3})+$)/g, ",");
+  if (caret < 0) return;
+  let i = 0;
+  for (let seen = 0; i < el.value.length && seen < caret; i++) if (el.value[i] !== ",") seen++;
+  el.setSelectionRange(i, i);
+}
+addEventListener("input", (e) => { if (e.target.matches("[data-vnd]")) groupVnd(e.target); });
+addEventListener("DOMContentLoaded", () => document.querySelectorAll("[data-vnd]").forEach(groupVnd));
 </script>
 </head>
 <body class="flex min-h-screen flex-col bg-paper text-ink font-sans tabular-nums">
