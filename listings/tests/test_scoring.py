@@ -99,7 +99,7 @@ class LowPhotosRuleTests(TestCase):
 
 
 class StaleListingRuleTests(TestCase):
-    """stale_listing: days_on_market > 90. images stays None in most cases
+    """stale_listing: days_on_market > 30. images stays None in most cases
     so low_photos doesn't run and anomaly_reason isolates the rule under test."""
 
     def _scored_listing(self, source_id, **overrides):
@@ -115,28 +115,28 @@ class StaleListingRuleTests(TestCase):
     def _posted(self, days_ago):
         return (timezone.now() - timedelta(days=days_ago)).date()
 
-    def test_flags_listing_over_90_days(self):
-        listing = self._scored_listing("sl1", posted_date=self._posted(100))
+    def test_flags_listing_over_30_days(self):
+        listing = self._scored_listing("sl1", posted_date=self._posted(45))
         self.assertTrue(listing.is_anomaly)
         self.assertEqual(
             listing.anomaly_reason,
-            {"stale_listing": {"triggered": True, "value": 100}},
+            {"stale_listing": {"triggered": True, "value": 45}},
         )
 
     def test_recent_listing_scored_but_not_flagged(self):
-        listing = self._scored_listing("sl2", posted_date=self._posted(30))
+        listing = self._scored_listing("sl2", posted_date=self._posted(10))
+        self.assertFalse(listing.is_anomaly)
+        self.assertEqual(
+            listing.anomaly_reason,
+            {"stale_listing": {"triggered": False, "value": 10}},
+        )
+
+    def test_exactly_30_days_not_flagged(self):
+        listing = self._scored_listing("sl3", posted_date=self._posted(30))
         self.assertFalse(listing.is_anomaly)
         self.assertEqual(
             listing.anomaly_reason,
             {"stale_listing": {"triggered": False, "value": 30}},
-        )
-
-    def test_exactly_90_days_not_flagged(self):
-        listing = self._scored_listing("sl3", posted_date=self._posted(90))
-        self.assertFalse(listing.is_anomaly)
-        self.assertEqual(
-            listing.anomaly_reason,
-            {"stale_listing": {"triggered": False, "value": 90}},
         )
 
     def test_posted_date_null_falls_back_to_earliest_price_history(self):
@@ -597,7 +597,10 @@ class PriceGapRuleTests(TestCase):
         self.assertEqual([listing.pk for listing in flagged], [listings[-1].pk])
         self.assertEqual(
             flagged[0].anomaly_reason,
-            {"price_gap": {"triggered": True, "value": 1.0}},
+            {
+                "price_gap": {"triggered": True, "value": 1.0},
+                "price_premium": {"triggered": False, "value": -0.5},
+            },
         )
 
     def test_ordinary_listing_is_scored_but_not_triggered(self):
@@ -607,7 +610,36 @@ class PriceGapRuleTests(TestCase):
         self.assertFalse(ordinary.is_anomaly)
         self.assertEqual(
             ordinary.anomaly_reason,
-            {"price_gap": {"triggered": False, "value": 0.0}},
+            {
+                "price_gap": {"triggered": False, "value": 0.0},
+                "price_premium": {"triggered": False, "value": 0.0},
+            },
+        )
+
+    def test_flags_the_bottom_five_percent_as_price_premium(self):
+        # Estimate is half the asking price: the asking price sits 100% above it.
+        listings, predictions = self._population(20, gap_on_last=-0.5)
+        self._score_with(predictions)
+        high = Listing.objects.get(pk=listings[-1].pk)
+        self.assertTrue(high.is_anomaly)
+        self.assertEqual(
+            high.anomaly_reason["price_premium"], {"triggered": True, "value": 1.0}
+        )
+        self.assertFalse(high.anomaly_reason["price_gap"]["triggered"])
+        for ordinary in Listing.objects.exclude(pk=high.pk):
+            self.assertFalse(ordinary.anomaly_reason["price_premium"]["triggered"])
+
+    def test_no_listing_is_both_below_and_above_the_estimate(self):
+        listings, predictions = self._population(40, gap_on_last=1.0)
+        predictions[listings[0].pk] = Decimal("2000000000")
+        self._score_with(predictions)
+        for listing in Listing.objects.all():
+            reason = listing.anomaly_reason
+            self.assertFalse(
+                reason["price_gap"]["triggered"] and reason["price_premium"]["triggered"]
+            )
+        self.assertTrue(
+            Listing.objects.get(pk=listings[0].pk).anomaly_reason["price_premium"]["triggered"]
         )
 
     def test_rule_sits_out_a_population_under_the_minimum(self):
@@ -678,11 +710,15 @@ class PriceGapRuleTests(TestCase):
         self.assertIsNotNone(
             score_listings._price_gap_threshold({**thin, 99: 0.1})
         )
+        self.assertIsNone(score_listings._price_premium_threshold(thin))
+        self.assertIsNotNone(
+            score_listings._price_premium_threshold({**thin, 99: 0.1})
+        )
 
 
 class PublicSourcesScoringTests(TestCase):
     """Only PUBLIC_SOURCES rows are scored. A homedy or batdongsan row never
-    delists, so it must not move the price_gap cutoff, /flagged/ or /health/."""
+    delists, so it must not move the price_gap cutoff or /health/."""
 
     def setUp(self):
         posted = (timezone.now() - timedelta(days=14)).date()

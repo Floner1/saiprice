@@ -16,7 +16,7 @@ from listings.models import PUBLIC_SOURCES, Listing, ScoringRun
 logger = logging.getLogger(__name__)
 
 LOW_PHOTOS_THRESHOLD = 3
-STALE_LISTING_THRESHOLD_DAYS = 90
+STALE_LISTING_THRESHOLD_DAYS = 30
 PRICE_GAP_PERCENTILE = 95
 # Under this many priced+predicted rows a percentile is noise, so the rule
 # sits out the run. The other three rules still run -- each scopes its own
@@ -124,10 +124,22 @@ def _price_gap_threshold(ratios):
     return float(np.percentile(list(ratios.values()), PRICE_GAP_PERCENTILE))
 
 
+def _price_premium_threshold(ratios):
+    """The bottom cutoff of the same ratio, or None if too thin.
+
+    Mirror of _price_gap_threshold: the listings asking the most above the
+    model. The rule compares strictly below it, so a population where most
+    rows tie at the cutoff does not flag all of them.
+    """
+    if len(ratios) < PRICE_GAP_MIN_SAMPLE:
+        return None
+    return float(np.percentile(list(ratios.values()), 100 - PRICE_GAP_PERCENTILE))
+
+
 class Command(BaseCommand):
     help = (
-        "Score active listings: ML predicted_price plus the "
-        "anomaly rules -- price_gap, low_photos, stale_listing and implausible_data."
+        "Score active listings: ML predicted_price plus the anomaly rules -- "
+        "price_gap, price_premium, low_photos, stale_listing and implausible_data."
     )
 
     def handle(self, *args, **options):
@@ -151,6 +163,7 @@ class Command(BaseCommand):
             # no predictions has nothing to measure a gap against.
             gap_ratios = _price_gap_ratios(predictions)
             gap_threshold = _price_gap_threshold(gap_ratios)
+            premium_threshold = _price_premium_threshold(gap_ratios)
             # Each rule scopes its own population from is_active=True.
             # anomaly_reason holds one key per rule that ran; a listing no rule
             # covers is left untouched, not written with an empty dict.
@@ -179,6 +192,13 @@ class Command(BaseCommand):
                     reason["price_gap"] = {
                         "triggered": gap >= gap_threshold,
                         "value": round(gap, 4),
+                    }
+                    # Stored as how far the asking price sits above the
+                    # estimate (price / predicted - 1), the reading a person
+                    # expects, not the gap's own negative tail.
+                    reason["price_premium"] = {
+                        "triggered": gap < premium_threshold,
+                        "value": round(1 / (1 + gap) - 1, 4),
                     }
                 # images IS NULL means the LDP was never visited
                 # (scrape_listings), not zero photos -- low_photos skips those.

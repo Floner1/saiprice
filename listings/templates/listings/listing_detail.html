@@ -28,7 +28,7 @@
     <div class="flex justify-between border-b border-line py-3"><dt class="text-muted">Ward</dt><dd>{{ listing.ward|default:"-" }}</dd></div>
     <div class="flex justify-between gap-6 border-b border-line py-3"><dt class="shrink-0 text-muted">Address</dt><dd class="text-right"{% if listing.address_raw %} lang="vi"{% endif %}>{{ listing.address_raw|default:"-" }}</dd></div>
     <div class="flex justify-between border-b border-line py-3"><dt class="text-muted">Posted</dt><dd>{{ listing.posted_date|date:"d/m/Y"|default:"-" }}</dd></div>
-    <div class="flex justify-between border-b border-line py-3"><dt class="text-muted">Days on market</dt><dd>{{ listing.days_on_market|default_if_none:"-" }}</dd></div>
+    <div class="flex justify-between border-b border-line py-3"><dt class="text-muted">Days since posted</dt><dd>{{ listing.days_on_market|default_if_none:"-" }}</dd></div>
     <div class="flex justify-between border-b border-line py-3"><dt class="text-muted">Photos</dt><dd>{% if listing.images is not None %}{{ listing.images|length }}{% else %}-{% endif %}</dd></div>
     <div class="flex justify-between border-b border-line py-3"><dt class="text-muted">Source</dt><dd><a class="text-accent" href="{{ listing.url }}" rel="nofollow noopener">{{ listing.source_site }} ↗</a></dd></div>
   </dl>
@@ -49,7 +49,7 @@
     <ul class="text-lg">
       {% for rule, info in listing.anomaly_reason.items %}
       <li class="flex justify-between border-b border-line py-3">
-        <span class="{% if not info.triggered %}text-muted{% elif rule == 'price_gap' %}font-semibold text-price-text{% else %}font-semibold{% endif %}">{{ rule|rule_label }}</span>
+        <span class="{% if not info.triggered %}text-muted{% elif rule == 'price_gap' or rule == 'price_premium' %}font-semibold text-price-text{% else %}font-semibold{% endif %}">{{ rule|rule_label }}</span>
         <span>{{ info.triggered|yesno:"Triggered,Not triggered" }} · value: {{ info.value }}</span>
       </li>
       {% endfor %}

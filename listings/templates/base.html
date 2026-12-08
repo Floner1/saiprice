@@ -23,7 +23,6 @@
       <a href="{% url 'district-prices' %}" {% if n == "district-prices" %}aria-current="page" class="{{ btn }} text-accent"{% else %}class="{{ btn }} after:scale-x-0 hover:after:scale-x-100"{% endif %}>Districts</a>
       <a href="{% url 'office-dashboard' %}" {% if n == "office-dashboard" %}aria-current="page" class="{{ btn }} text-accent"{% else %}class="{{ btn }} after:scale-x-0 hover:after:scale-x-100"{% endif %}>Offices</a>
       {% if request.user.is_staff %}<a href="{% url 'pipeline-health' %}" {% if n == "pipeline-health" %}aria-current="page" class="{{ btn }} text-accent"{% else %}class="{{ btn }} after:scale-x-0 hover:after:scale-x-100"{% endif %}>Health</a>{% endif %}
-      <a href="{% url 'listing-summary' %}" {% if n == "listing-summary" %}aria-current="page" class="{{ btn }} text-accent"{% else %}class="{{ btn }} after:scale-x-0 hover:after:scale-x-100"{% endif %}>Flagged</a>
     </div>
   </div>
 </nav>
@@ -33,7 +32,7 @@
 </main>
 {% with link="relative py-4 font-medium after:absolute after:bottom-2 after:left-0 after:h-0.5 after:w-full after:will-change-transform after:origin-left after:bg-current after:transition-transform after:duration-500 after:ease-out motion-reduce:after:transition-none after:scale-x-0 hover:after:scale-x-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" %}
 <footer class="border-t border-line">
-  <div class="mx-auto flex max-w-2xl flex-col items-start gap-6 px-4 py-8 text-lg text-muted lg:max-w-none lg:flex-row lg:items-center lg:justify-between lg:px-8 lg:text-xl">
+  <div class="mx-auto flex max-w-2xl flex-col items-start gap-6 px-4 py-8 text-base text-muted lg:max-w-none lg:flex-row lg:items-center lg:justify-between lg:px-8 lg:text-lg">
     <div class="flex flex-col items-start gap-3">
       <img src="{% static 'brand/saiprice-aperture-logo-horizontal.svg' %}" alt="SaiPrice" class="h-10 w-auto">
       <p class="font-medium text-balance">Many perspectives. One clearer picture.</p>

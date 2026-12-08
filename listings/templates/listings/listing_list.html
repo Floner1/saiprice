@@ -9,7 +9,7 @@
     {% if is_paginated %}<span>Page {{ page_obj.number }} of {{ paginator.num_pages }}</span>{% endif %}
   </p>
 
-  {# 68 = the filter column's lg:w-60 plus lg:gap-8. The heading's margins, the results div's 2xl:mr-68 and listing_summary.html's 2xl:mx-68 must change with it. #}
+  {# 68 = the filter column's lg:w-60 plus lg:gap-8. The heading's margins, and the results div's 2xl:mr-68 must change with it. #}
   <div class="lg:flex lg:gap-8">
   <form method="get" class="mb-6 space-y-2 text-sm lg:mb-0 lg:w-60 lg:shrink-0">
     <input type="search" name="q" value="{{ request.GET.q }}" placeholder="Search address or building"

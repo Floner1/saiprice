@@ -6,32 +6,37 @@ required fields: every later item can carry a leading separator without
 risking an orphan " · " when it parses null.
 {% endcomment %}
 <article class="relative border-b border-line py-3.5 lg:grid lg:grid-cols-4 lg:gap-x-6">
-  <h2 class="mb-0.5 text-base font-normal lg:col-span-3">
+  <h2 class="mb-0.5 text-lg font-normal lg:col-span-3 lg:row-start-1">
     {# after:inset-0 stretches the hit area over the whole row: it holds no other link. #}
     <a href="{% url 'listing-detail' listing.pk %}"
        class="after:absolute after:inset-0 hover:text-accent" lang="vi">{{ listing.title }}</a>
-    {# Amber is reserved for the one price-specific rule; the other three are data-quality signals. #}
-    {% if listing.is_anomaly %}{% with r=listing.anomaly_reason %}
-    <span class="mt-0.5 flex flex-wrap items-center gap-x-2">
-    {% if r.price_gap.triggered %}<span class="text-sm font-medium text-price-text">Below estimate <span aria-hidden="true" class="text-lg leading-none">↓</span></span>{% endif %}
-    {% if r.low_photos.triggered %}<span class="text-sm font-medium text-photos-text">Few photos <span aria-hidden="true" class="text-lg leading-none">∅</span></span>{% endif %}
-    {% if r.stale_listing.triggered %}<span class="inline-flex items-center gap-1 text-sm font-medium text-age-text">Long on the market <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" class="h-3.5 w-3.5 shrink-0"><circle cx="8" cy="8" r="6.25"/><path d="M8 4.5V8l2.5 1.5"/></svg></span>{% endif %}
-    {% if r.implausible_data.triggered %}<span class="text-sm font-medium text-ink">Check details <span aria-hidden="true" class="text-lg leading-none">?</span></span>{% endif %}
-    </span>
-    {% endwith %}{% endif %}
   </h2>
-  <p class="lg:col-start-4 lg:row-span-2 lg:text-right">
-    <span class="text-sm text-muted">asking</span>
-    <span class="font-semibold"{% if not listing.price_display %} lang="vi"{% endif %}>{{ listing.price_display|default:"Thỏa thuận" }}</span>
-    {% if listing.price_per_sqm_display %}<span class="text-sm text-muted lg:block"><span aria-hidden="true" class="lg:hidden"> · </span>{{ listing.price_per_sqm_display }}/m²</span>{% endif %}
+  {# Amber is reserved for the one price-specific rule; the other three are data-quality signals. #}
+  {% if listing.is_anomaly %}{% with r=listing.anomaly_reason %}
+  <p class="flex flex-wrap items-center gap-x-2 lg:col-span-3 lg:row-start-2">
+    {% if r.price_gap.triggered %}<span class="text-base font-medium text-price-text">Below estimate <span aria-hidden="true" class="text-xl leading-none">↓</span></span>{% endif %}
+    {% if r.price_premium.triggered %}<span class="text-base font-medium text-price-text">Above estimate <span aria-hidden="true" class="text-xl leading-none">↑</span></span>{% endif %}
+    {% if r.low_photos.triggered %}<span class="text-base font-medium text-photos-text">Few photos <span aria-hidden="true" class="text-xl leading-none">∅</span></span>{% endif %}
+    {% if r.stale_listing.triggered %}<span class="inline-flex items-center gap-1 text-base font-medium text-age-text">Long on the market <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" class="h-4 w-4 shrink-0"><circle cx="8" cy="8" r="6.25"/><path d="M8 4.5V8l2.5 1.5"/></svg></span>{% endif %}
+    {% if r.implausible_data.triggered %}<span class="text-base font-medium text-ink">Check details <span aria-hidden="true" class="text-xl leading-none">?</span></span>{% endif %}
   </p>
-  <p class="text-sm text-muted lg:col-span-3">
+  {% endwith %}{% endif %}
+  {# lg:contents hands both spans to the grid: price on the title row, per-m² on the second row, level with the status line or, without one, the line of specs. #}
+
+  <p class="lg:contents">
+    <span class="lg:col-start-4 lg:row-start-1 lg:text-right">
+      <span class="text-base text-muted">Asking</span>
+      <span class="text-lg font-semibold"{% if not listing.price_display %} lang="vi"{% endif %}>{{ listing.price_display|default:"Thỏa thuận" }}</span>
+    </span>
+    {% if listing.price_per_sqm_display %}<span class="text-base text-muted lg:col-start-4 lg:row-start-2 lg:text-right"><span aria-hidden="true" class="lg:hidden"> · </span>{{ listing.price_per_sqm_display }}/m²</span>{% endif %}
+  </p>
+  <p class="text-base text-muted lg:col-span-3">
     {{ listing.property_type|capfirst }} for {{ listing.listing_intent }}
     {% if listing.area_sqm %} · {{ listing.area_sqm|floatformat }} m²{% endif %}
     {# 0 bedrooms is a studio, not a parse miss. Only null hides the field. #}
     {% if listing.bedrooms is not None %} · {{ listing.bedrooms }} bed{{ listing.bedrooms|pluralize }}{% endif %}
     {% if listing.district %} · {{ listing.district }}{% endif %}
     {# 1 query per card while posted_date is null (a fleet-wide parse break), free otherwise; annotate with api/views.py's DAYS_ON_MARKET_CALC if that lands #}
-    {% with days=listing.days_on_market %}{% if days is not None %} · {{ days }} day{{ days|pluralize }} listed{% endif %}{% endwith %}
+    {% with days=listing.days_on_market %}{% if days is not None %} · posted {{ days }} day{{ days|pluralize }} ago{% endif %}{% endwith %}
   </p>
 </article>

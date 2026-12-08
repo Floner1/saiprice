@@ -15,12 +15,12 @@ In development. Build started July 2026.
 | Stage | Status |
 |---|---|
 | Scraper (alonhadat.com.vn, primary) | Runs on a local schedule. Searches apartments, houses and villas for sale. Recent runs are partial, see Limits. |
-| Scraper (homedy.com, secondary) | Runs on the same schedule, first 10 search pages of apartments for sale. Feeds the district medians on `/districts/`. Hidden from the listing pages, `/flagged/` and the API. Never delists. |
+| Scraper (homedy.com, secondary) | Runs on the same schedule, first 10 search pages of apartments for sale. Feeds the district medians on `/districts/`. Hidden from the listing pages and the API. Never delists. |
 | Scraper (batdongsan.com.vn) | Manual fallback only, Cloudflare blocks automation |
 | Scraper (maisonoffice.vn, offices) | `scrape_offices`, run by hand, not in the daily script. Feeds `/offices/`. |
 | Database (Postgres) | Live: `Listing`, `Agent`, `PriceHistory`, `ScrapeRun`, `ScoringRun`, `DistrictSnapshot`, `OfficeBuilding`, `OfficeRentHistory` |
 | Django backend + API | `GET /api/listings/` and `GET /api/listings/<id>/` live, alonhadat listings only |
-| Frontend dashboard | Listing list with filters (district, property type, price, search), detail page, `/flagged/`, `/districts/`, `/offices/` and `/health/` live (Tailwind, paginated) |
+| Frontend dashboard | Listing list with filters (district, property type, price, search), detail page, `/districts/`, `/offices/` and `/health/` live (Tailwind, paginated) |
 | ML price model | Trained (random forest, log-price target). `predicted_price` set on active alonhadat sale listings by `score_listings` |
 | Deployment (Render) | Live |
 | Research writeup | Not started |
@@ -40,7 +40,7 @@ Figures as of 16/11/2026.
 ## How it works
 
 - `scrape_listings` crawls one source per run and upserts each listing on `(source_site, source_id)`. A price change writes a `PriceHistory` row.
-- `score_listings` predicts an asking price for alonhadat sale listings and runs four anomaly rules. `snapshot_districts` stores the day's district medians.
+- `score_listings` predicts an asking price for alonhadat sale listings and runs five anomaly rules. `snapshot_districts` stores the day's district medians.
 - [ARCHITECTURE.md](ARCHITECTURE.md) covers the crawl, upsert, delisting, scoring and model in detail.
 
 ## API
@@ -58,7 +58,7 @@ Orderable by any field, `?ordering=price` or `?ordering=-price`, plus `?sort_by=
 Anomaly fields, populated by `score_listings`:
 
 - `is_anomaly` (boolean): true when any anomaly rule flagged the listing. Filterable: `GET /api/listings/?is_anomaly=true`.
-- `anomaly_reason` (dict or null): one key per rule that ran in the last scoring pass, each mapping to `{"triggered": bool, "value": ...}`. Four rules run: `price_gap` (the listing sits in the top 5% of `(predicted_price - price) / price` for that run, recomputed each run rather than a fixed cutoff), `low_photos` (fewer than 3 photos), `stale_listing` (more than 90 days on market) and `implausible_data` (area over 500 m² or more than 10 bedrooms, with `value` listing the fields that tripped, such as `["area_sqm"]`). A rule that couldn't run on a listing is absent from the dict, not written as `triggered: false`. `price_gap` needs both prices set and at least 20 comparable listings in the run. `low_photos` needs a parsed gallery. `stale_listing` needs a computable days on market. `implausible_data` needs an area or a bedroom count. Null on listings not yet scored. Read-only, not filterable.
+- `anomaly_reason` (dict or null): one key per rule that ran in the last scoring pass, each mapping to `{"triggered": bool, "value": ...}`. Four rules run: `price_gap` (the listing sits in the top 5% of `(predicted_price - price) / price` for that run, recomputed each run rather than a fixed cutoff), `price_premium` (the bottom 5% of that ratio, asking well above the estimate), `low_photos` (fewer than 3 photos), `stale_listing` (more than 30 days since posted) and `implausible_data` (area over 500 m² or more than 10 bedrooms, with `value` listing the fields that tripped, such as `["area_sqm"]`). A rule that couldn't run on a listing is absent from the dict, not written as `triggered: false`. `price_gap` needs both prices set and at least 20 comparable listings in the run. `low_photos` needs a parsed gallery. `stale_listing` needs a computable days on market. `implausible_data` needs an area or a bedroom count. Null on listings not yet scored. Read-only, not filterable.
 
 A flagged listing:
 

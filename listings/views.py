@@ -2,7 +2,7 @@ from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
 from django.contrib.auth.mixins import UserPassesTestMixin
-from django.db.models import F, Q
+from django.db.models import Q
 from django.views.generic import DetailView, ListView, TemplateView
 
 from listings.analytics import accuracy_trend, bar_max, recent_runs, scrapes_per_day
@@ -65,6 +65,7 @@ class PageSlotsMixin:
 # Rule code -> the words the card shows for it, so the filter and the card agree.
 STATUS_CHOICES = [
     ("price_gap", "Below estimate"),
+    ("price_premium", "Above estimate"),
     ("low_photos", "Few photos"),
     ("stale_listing", "Long on the market"),
     ("implausible_data", "Check details"),
@@ -124,27 +125,6 @@ class ListingListView(PageSlotsMixin, ListView):
 class ListingDetailView(DetailView):
     # Same scoping as the API detail view, so a hidden row's id is a 404.
     queryset = Listing.objects.filter(is_active=True, source_site__in=PUBLIC_SOURCES)
-
-
-class AnomalySummaryView(PageSlotsMixin, ListView):
-    template_name = "listings/listing_summary.html"
-    context_object_name = "listings"
-    # The ranking value is a JSON key, not a column: scoring writes one key per rule
-    # that ran, so a row flagged by some other rule has no low_photos key and
-    # resolves to SQL NULL. nulls_last is explicit rather than inherited from
-    # the backend's default ASC placement. -id last: one scoring run stamps the
-    # same anomaly_scored_at on every row, so without it ties have no stable
-    # order and rows repeat or vanish between pages.
-    queryset = (
-        Listing.objects.filter(
-            is_active=True, is_anomaly=True, source_site__in=PUBLIC_SOURCES
-        )
-        .order_by(
-            F("anomaly_reason__low_photos__value").asc(nulls_last=True),
-            "-anomaly_scored_at",
-            "-id",
-        )
-    )
 
 
 class PipelineHealthView(UserPassesTestMixin, TemplateView):

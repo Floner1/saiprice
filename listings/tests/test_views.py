@@ -359,7 +359,7 @@ class ListingCardTests(TestCase):
         self.assertIn("51 m²", card)
         self.assertIn("2 beds", card)
         self.assertIn("Quận Bình Tân", card)
-        self.assertIn("3 days listed", card)
+        self.assertIn("posted 3 days ago", card)
 
     def test_links_to_detail(self):
         listing = _make_listing(
@@ -389,7 +389,7 @@ class ListingCardTests(TestCase):
             observed_at=timezone.now() - timedelta(days=4),
         )
         card = render_to_string("listings/_listing_card.html", {"listing": listing})
-        self.assertIn("4 days listed", card)
+        self.assertIn("posted 4 days ago", card)
 
 
 class ListingCardContactAgentTests(TestCase):
@@ -402,16 +402,14 @@ class ListingCardContactAgentTests(TestCase):
         )
 
     def test_list_pages_show_no_agent_or_phone(self):
-        # Both pages render the shared card. is_anomaly puts the row on /flagged/.
         agent = Agent.objects.create(
             source_site="alonhadat", source_id="k-ag"
         )
         self._card(agent=agent, is_anomaly=True)
-        for path in ("/", "/flagged/"):
-            response = self.client.get(path)
-            self.assertEqual(response.status_code, 200)
-            for absent in ("tel:", "Call"):
-                self.assertNotContains(response, absent, msg_prefix=path)
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        for absent in ("tel:", "Call"):
+            self.assertNotContains(response, absent)
 
     def test_no_agent_contact_info_renders_no_control(self):
         agent = Agent.objects.create(
@@ -429,8 +427,7 @@ class TemplateCommentTests(TestCase):
             source_id="m1", url="https://alonhadat.com.vn/m1.html",
             is_anomaly=True,
         )
-        for path in ("/", "/flagged/"):
-            self.assertNotRegex(self.client.get(path).content.decode(), r"\{#|#\}", path)
+        self.assertNotRegex(self.client.get("/").content.decode(), r"\{#|#\}")
 
 
 class DashboardAnomalyBadgeTests(TestCase):
@@ -449,6 +446,16 @@ class DashboardAnomalyBadgeTests(TestCase):
         self.assertContains(response, "Few photos <span")
         self.assertNotContains(response, "Long on the market <svg")
 
+    def test_above_estimate_status_shown_and_filterable(self):
+        _make_listing(
+            source_id="pp1", url="https://alonhadat.com.vn/pp1.html", is_anomaly=True,
+            anomaly_reason={"price_premium": {"triggered": True, "value": 0.9}},
+        )
+        _make_listing(source_id="pp2", url="https://alonhadat.com.vn/pp2.html")
+        response = self.client.get("/", {"status": "price_premium"})
+        self.assertContains(response, "Above estimate <span")
+        self.assertEqual([x.source_id for x in response.context["page_obj"]], ["pp1"])
+
     def test_no_badge_for_normal_listing(self):
         _make_listing(
             source_id="n1", url="https://alonhadat.com.vn/n1.html", is_anomaly=False,
@@ -456,113 +463,6 @@ class DashboardAnomalyBadgeTests(TestCase):
         response = self.client.get("/")
         for chip in ("Below estimate <span", "Few photos <span", "Long on the market <svg"):
             self.assertNotContains(response, chip)
-
-
-class DashboardAnomalySummaryTests(TestCase):
-    def _flag(self, source_id, photos, scored_at, **overrides):
-        return _make_listing(
-            source_id=source_id,
-            url=f"https://alonhadat.com.vn/{source_id}.html",
-            is_anomaly=True,
-            anomaly_reason={"low_photos": {"triggered": True, "value": photos}},
-            anomaly_scored_at=scored_at,
-            **overrides,
-        )
-
-    def _ids(self, response):
-        return [listing.source_id for listing in response.context["listings"]]
-
-    def test_orders_by_fewest_photos_then_most_recently_scored(self):
-        now = timezone.now()
-        self._flag("s2", 2, now)
-        self._flag("s1-old", 1, now - timedelta(days=2))
-        self._flag("s0", 0, now - timedelta(days=1))
-        self._flag("s1-new", 1, now)
-        self.assertEqual(
-            self._ids(self.client.get("/flagged/")),
-            ["s0", "s1-new", "s1-old", "s2"],
-        )
-
-    def test_paginates_at_page_size_and_reports_the_full_count(self):
-        for i in range(21):
-            self._flag(f"c{i}", i, timezone.now())
-        response = self.client.get("/flagged/")
-        self.assertEqual(len(response.context["listings"]), 20)
-        self.assertContains(response, ">21 flagged")
-        self.assertContains(response, "Page 1 of 2")
-        self.assertEqual(self._ids(self.client.get("/flagged/", {"page": 2})), ["c20"])
-
-    def test_page_two_shares_no_rows_with_page_one_when_every_row_ties(self):
-        # Same photo count and scored time on every row, the shape one scoring
-        # run leaves behind, so only the id tiebreaker makes the order stable.
-        scored_at = timezone.now()
-        for i in range(25):
-            self._flag(f"t{i}", 0, scored_at)
-        # An UPDATE writes a new row version at the end of the table, so the
-        # order Postgres happens to return ties in stops matching id order.
-        # On a freshly inserted table the two coincide and this test would
-        # pass without the tiebreaker.
-        Listing.objects.filter(source_id__in=[f"t{i}" for i in range(0, 25, 2)]).update(
-            title="moved"
-        )
-        first = self._ids(self.client.get("/flagged/"))
-        second = self._ids(self.client.get("/flagged/", {"page": 2}))
-        self.assertEqual(first + second, [f"t{i}" for i in range(24, -1, -1)])
-
-    def test_renders_the_shared_pagination_bar_with_the_jump_field(self):
-        # 8 pages: past the 7 where every number shows and there is no jump.
-        _bulk_listings(141, "fb")
-        Listing.objects.update(is_anomaly=True)
-        bar = _pagination_bar(self.client.get("/flagged/"))
-        self.assertEqual(_page_items(bar), ["1", "2", "3", "…", "6", "7", "8"])
-        self.assertRegex(bar, r'<a rel="next" href="\?page=2"')
-        self.assertIn('pattern="1|2|3|4|5|6|7|8"', bar)
-
-    def test_bad_page_values_404_like_the_listing_page(self):
-        self._flag("only", 0, timezone.now())
-        for page in ("abc", "0", "99"):
-            with self.subTest(page=page):
-                self.assertEqual(
-                    self.client.get("/flagged/", {"page": page}).status_code, 404
-                )
-
-    def test_excludes_unflagged_and_delisted(self):
-        self._flag("keep", 1, timezone.now())
-        _make_listing(source_id="clean", url="https://alonhadat.com.vn/clean.html")
-        self._flag(
-            "gone", 0, timezone.now(), is_active=False, delisted_at=timezone.now()
-        )
-        self.assertEqual(self._ids(self.client.get("/flagged/")), ["keep"])
-
-    def test_renders_photo_count_and_links_to_detail(self):
-        listing = self._flag("p1", 0, timezone.now())
-        response = self.client.get("/flagged/")
-        self.assertContains(response, "0 photos")
-        self.assertContains(response, f'href="/listing/{listing.pk}/"')
-
-    def test_row_flagged_by_another_rule_sorts_last_with_no_photo_count(self):
-        self._flag("lp", 3, timezone.now())
-        _make_listing(
-            source_id="other", url="https://alonhadat.com.vn/other.html",
-            is_anomaly=True,
-            anomaly_reason={"stale_listing": {"triggered": True, "value": 104}},
-            anomaly_scored_at=timezone.now(),
-        )
-        response = self.client.get("/flagged/")
-        self.assertEqual(self._ids(response), ["lp", "other"])
-        self.assertContains(response, "3 photos")
-        self.assertContains(response, ">-</span>")
-
-    def test_nothing_flagged_renders_empty_state(self):
-        _make_listing(source_id="q1", url="https://alonhadat.com.vn/q1.html")
-        response = self.client.get("/flagged/")
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, ">0 flagged")
-        self.assertIsNone(_pagination_bar(response))
-        self.assertContains(response, "Nothing flagged.")
-
-    def test_reachable_from_the_listing_page(self):
-        self.assertContains(self.client.get("/"), 'href="/flagged/"')
 
 
 class DetailAnomalyStalenessLabelTests(TestCase):
@@ -704,7 +604,6 @@ class MainNavTests(TestCase):
         current = {
             "/": "Residential",
             f"/listing/{listing.pk}/": "Residential",
-            "/flagged/": "Flagged",
             "/health/": "Health",
             "/offices/": "Offices",
             "/districts/": "Districts",
@@ -727,7 +626,7 @@ class MainNavTests(TestCase):
                      for attrs, label in links],
                     [("/", "SaiPrice"), ("/", "Residential"),
                      ("/districts/", "Districts"), ("/offices/", "Offices"),
-                     ("/health/", "Health"), ("/flagged/", "Flagged")],
+                     ("/health/", "Health")],
                 )
                 self.assertEqual(
                     [label for attrs, label in links if 'aria-current="page"' in attrs],
@@ -742,7 +641,7 @@ class MainNavTests(TestCase):
                 html = self.client.get("/").content.decode()
                 nav = re.search(r'<nav aria-label="Main".*?</nav>', html, re.S).group()
                 self.assertNotIn("/health/", nav)
-                self.assertIn("Flagged", nav)
+                self.assertIn("Districts", nav)
 
 
 class DesktopShellWidthTests(TestCase):
@@ -852,11 +751,6 @@ class PublicSourcesTests(TestCase):
     def test_detail_page_of_a_homedy_row_is_404(self):
         self.assertEqual(self.client.get(f"/listing/{self.alon.pk}/").status_code, 200)
         self.assertEqual(self.client.get(f"/listing/{self.homedy.pk}/").status_code, 404)
-
-    def test_flagged_page_hides_homedy(self):
-        response = self.client.get("/flagged/")
-        self.assertContains(response, "Alonhadat row")
-        self.assertNotContains(response, "Homedy row")
 
     def test_districts_page_still_counts_homedy(self):
         _fill("Quận 5", TY, source_site="homedy")
@@ -1061,7 +955,7 @@ class FooterAndLegalPagesTests(TestCase):
     def test_every_page_shows_the_footer(self):
         _login_staff(self.client)
         listing = _make_listing()
-        for path in ("/", f"/listing/{listing.pk}/", "/flagged/", "/offices/",
+        for path in ("/", f"/listing/{listing.pk}/", "/offices/",
                      "/districts/", "/health/", "/terms/", "/privacy/"):
             with self.subTest(path=path):
                 html = self.client.get(path).content.decode()
@@ -1125,24 +1019,22 @@ class PageLanguageTests(TestCase):
     def test_every_page_declares_english_once_on_the_html_element(self):
         _login_staff(self.client)
         listing = _make_listing()
-        for path in ("/", f"/listing/{listing.pk}/", "/flagged/", "/districts/",
+        for path in ("/", f"/listing/{listing.pk}/", "/districts/",
                      "/offices/", "/health/", "/terms/", "/privacy/", "/no-such-page/"):
             with self.subTest(path=path):
                 html = self._html(path)
                 self.assertIn('<html lang="en">', html)
                 self.assertEqual(html.count('lang="en"'), 1)
 
-    def test_card_title_is_vietnamese_on_list_and_flagged(self):
+    def test_card_title_is_vietnamese_on_the_list(self):
         listing = _make_listing(
             title="Bán căn hộ Quận 7", is_anomaly=True,
             anomaly_reason={"low_photos": {"triggered": True, "value": 1}},
         )
-        for path in ("/", "/flagged/"):
-            with self.subTest(path=path):
-                self.assertRegex(
-                    self._html(path),
-                    rf'<a href="/listing/{listing.pk}/"[^>]*lang="vi"[^>]*>Bán căn hộ Quận 7</a>',
-                )
+        self.assertRegex(
+            self._html("/"),
+            rf'<a href="/listing/{listing.pk}/"[^>]*lang="vi"[^>]*>Bán căn hộ Quận 7</a>',
+        )
 
     def test_negotiable_price_is_vietnamese_on_card_and_detail(self):
         listing = _make_listing(price=None)

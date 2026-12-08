@@ -171,7 +171,7 @@ Each run writes a `ScrapeRun`. `status_counts` is a dict of failure code to coun
 
 `score_listings` runs after the alonhadat crawl. It does two jobs over active listings from `PUBLIC_SOURCES`.
 
-**Which sources.** `PUBLIC_SOURCES` is alonhadat alone. A source with no delisting sweep would keep sold listings live forever, so homedy and batdongsan rows are never scored, never trained on and never shown one by one. The same tuple filters the list, detail and flagged pages and the API. It lives in `models.py`, not `district_analytics.py`, because `district_analytics.py` imports `ml/dataset.py`, and `ml/dataset.py` needs the tuple. Defining it in `district_analytics.py` would make that import circular.
+**Which sources.** `PUBLIC_SOURCES` is alonhadat alone. A source with no delisting sweep would keep sold listings live forever, so homedy and batdongsan rows are never scored, never trained on and never shown one by one. The same tuple filters the list and detail pages and the API. It lives in `models.py`, not `district_analytics.py`, because `district_analytics.py` imports `ml/dataset.py`, and `ml/dataset.py` needs the tuple. Defining it in `district_analytics.py` would make that import circular.
 
 **Prediction.** Sale listings with a positive area, a `posted_date`, an area of at most 500 m² and at most 10 bedrooms get a `predicted_price`. The caps are shared with the training set. A random forest does not extrapolate. It returns its top leaf, so a 19,884 m² building scored as an ordinary flat. Rows outside the caps get null, not a wrong number. Rent listings are skipped because rent is a monthly figure and sale price is a total.
 
@@ -180,8 +180,9 @@ Each run writes a `ScrapeRun`. `status_counts` is a dict of failure code to coun
 | Rule | Triggers when | Runs only on |
 |---|---|---|
 | `price_gap` | `(predicted - price) / price` is in the top 5% of this run | rows with both prices, and only if at least 20 exist |
+| `price_premium` | `(predicted - price) / price` is in the bottom 5% of this run. `value` is `price / predicted - 1` | same as `price_gap` |
 | `low_photos` | fewer than 3 images | rows with `images` not null |
-| `stale_listing` | more than 90 days on market | rows where days on market can be computed |
+| `stale_listing` | more than 30 days since posted | rows where days on market can be computed |
 | `implausible_data` | area over 500 m² or more than 10 bedrooms. `value` lists the fields that tripped | rows with an area or a bedroom count |
 
 The price-gap cutoff is a percentile recomputed each run, not a fixed percentage. A fixed value would hard-code an accuracy figure nobody has measured.
@@ -219,9 +220,9 @@ The model estimates an expected asking price from other listings' asking prices.
 
 ## Web layer
 
-Routes: `/` (list with filters and search), `/listing/<id>/`, `/flagged/`, `/districts/`, `/offices/`, `/health/`, the admin at `ADMIN_URL`, `/api/`.
+Routes: `/` (list with filters and search), `/listing/<id>/`, `/districts/`, `/offices/`, `/health/`, the admin at `ADMIN_URL`, `/api/`.
 
-- The list, detail and flagged pages and the API filter on `PUBLIC_SOURCES`. `/districts/` uses `MARKET_SOURCES`. `/health/` lists every source's runs.
+- The list and detail pages and the API filter on `PUBLIC_SOURCES`. `/districts/` uses `MARKET_SOURCES`. `/health/` lists every source's runs.
 - `/health/` charts scrape and scoring runs from `analytics.py`, so a broken parser shows up as a drop in listings seen or a spike in errors.
 - `/districts/` is the median asking price per m² by district, backed by `district_analytics.py`.
 - `/offices/` is the office rent view, backed by `office_analytics.py`.
