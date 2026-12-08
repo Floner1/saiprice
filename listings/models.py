@@ -117,16 +117,6 @@ class Listing(models.Model):
         return (end - start).days
 
     @property
-    def anomaly_is_stale(self):
-        # Day granularity, not hours: the only anomaly value that drifts on its own
-        # is days_on_market, which ticks once a day. localdate on both sides so
-        # this agrees with the |date filter rendering the same field.
-        return (
-            self.anomaly_scored_at is not None
-            and timezone.localdate(self.anomaly_scored_at) < timezone.localdate()
-        )
-
-    @property
     def price_display(self):
         # Standard VND convention: >= 1 tỷ renders in tỷ, below in triệu.
         # Computed from price, not price_unit, so rows ingested before

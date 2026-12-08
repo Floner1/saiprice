@@ -8,7 +8,7 @@ from urllib.parse import parse_qs
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.template.loader import render_to_string
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
@@ -20,8 +20,16 @@ from listings.tests.test_models import _make_listing as _make_any_listing
 def _make_listing(**overrides):
     # Visitor views show PUBLIC_SOURCES only, so rows here default to a public source.
     return _make_any_listing(**{"source_site": "alonhadat", **overrides})
-from listings.views import _page_slots
+from listings.views import _page_slots, district_order
 
+
+
+def compare_sentence(html):
+    """The comparison line as a reader sees it, each picker read as its selected name."""
+    html = " ".join(html.split())
+    p = re.search(r'<form id="compare".*?<p[^>]*>(.*?)</p>', html).group(1)
+    p = re.sub(r'<select.*?<option value="([^"]*)" selected>.*?</select>', r"\1", p)
+    return re.sub(r"<[^>]+>", "", p)
 
 class DashboardListingListTests(TestCase):
     @classmethod
@@ -107,10 +115,10 @@ class DashboardListingDetailTests(TestCase):
         response = self.client.get(f"/listing/{listing.pk}/")
         self.assertRegex(response.content.decode(), r"Model estimate</p>\s*<p[^>]*>9 tỷ</p>")
         self.assertContains(response, "Flagged as anomaly")
-        self.assertContains(response, "Low photos")
-        self.assertContains(response, "Triggered · value: 1")
-        self.assertContains(response, "Stale listing")
-        self.assertContains(response, "Not triggered · value: 12")
+        html = " ".join(response.content.decode().split())
+        self.assertIn('<span class="font-semibold">Few photos</span> <span>Triggered</span>', html)
+        self.assertIn('<span class="text-muted">Long on the market</span> <span>Not triggered</span>', html)
+        self.assertNotContains(response, "value:")
 
     def test_renders_all_fields_populated(self):
         agent = Agent.objects.create(
@@ -465,7 +473,7 @@ class DashboardAnomalyBadgeTests(TestCase):
             self.assertNotContains(response, chip)
 
 
-class DetailAnomalyStalenessLabelTests(TestCase):
+class DetailAnomalyScoringLineTests(TestCase):
     def _detail(self, source_id, scored_at):
         listing = _make_listing(
             source_id=source_id,
@@ -477,15 +485,12 @@ class DetailAnomalyStalenessLabelTests(TestCase):
         )
         return self.client.get(f"/listing/{listing.pk}/")
 
-    def test_stale_scoring_labelled(self):
-        response = self._detail("sx1", timezone.now() - timedelta(days=3))
-        self.assertContains(response, "Scored")
-        self.assertContains(response, "stale by")
-
-    def test_fresh_scoring_shows_date_without_stale_label(self):
-        response = self._detail("sx2", timezone.now())
-        self.assertContains(response, "Scored")
-        self.assertNotContains(response, "stale by")
+    def test_scored_listing_shows_no_scoring_line(self):
+        for scored_at in (timezone.now(), timezone.now() - timedelta(days=3)):
+            with self.subTest(scored_at=scored_at):
+                response = self._detail(f"sx{scored_at.day}", scored_at)
+                self.assertNotContains(response, "Scored")
+                self.assertNotContains(response, "stale by")
 
     def test_unscored_listing_shows_no_scoring_line(self):
         listing = _make_listing(
@@ -698,9 +703,10 @@ class DistrictPricesViewTests(TestCase):
         _fill("Quận 7", TY)
         _fill("Quận 2", 2 * TY)
 
-        html = " ".join(self.client.get("/districts/").content.decode().split())
-
-        self.assertIn("Quận 2 asks about 2.0 times as much per m² as Quận 7", html)
+        self.assertEqual(
+            compare_sentence(self.client.get("/districts/").content.decode()),
+            "Quận 2 asks about 2.0 times as much per m² as Quận 7.",
+        )
 
     def test_one_district_gets_no_headline(self):
         _fill("Quận 7", TY)
@@ -708,20 +714,20 @@ class DistrictPricesViewTests(TestCase):
         self.assertNotContains(self.client.get("/districts/"), "times as much")
 
     def _sentence(self, **params):
-        html = " ".join(self.client.get("/districts/", params).content.decode().split())
-        return re.search(r'<p class="text-xl font-semibold[^"]*">(.*?)</p>', html).group(1)
+        return compare_sentence(self.client.get("/districts/", params).content.decode())
 
-    def test_compare_two_picked_districts_names_the_dearer_first(self):
+    def test_compare_keeps_the_readers_order(self):
         _fill("Quận 7", TY)  # 55
         _fill("Quận 2", 2 * TY)  # 110
         _fill("Quận 4", 1_500_000_000)  # 82.5
 
-        for a, b in (("Quận 7", "Quận 4"), ("Quận 4", "Quận 7")):
+        cases = (
+            ("Quận 4", "Quận 7", "Quận 4 asks about 1.5 times as much per m² as Quận 7."),
+            ("Quận 7", "Quận 4", "Quận 7 asks about 0.67 times as much per m² as Quận 4."),
+        )
+        for a, b, sentence in cases:
             with self.subTest(a=a, b=b):
-                self.assertEqual(
-                    self._sentence(a=a, b=b),
-                    "Quận 4 asks about 1.5 times as much per m² as Quận 7.",
-                )
+                self.assertEqual(self._sentence(a=a, b=b), sentence)
 
     def test_compare_keeps_both_picks_selected(self):
         _fill("Quận 7", TY)
@@ -737,7 +743,10 @@ class DistrictPricesViewTests(TestCase):
         _fill("Quận 7", TY)
         _fill("Quận 2", 2 * TY)
 
-        self.assertEqual(self._sentence(a="Quận 7", b="Quận 7"), "Pick two different districts.")
+        self.assertEqual(
+            self._sentence(a="Quận 7", b="Quận 7"),
+            "Quận 7 and Quận 7 are the same district. Pick two different ones.",
+        )
 
     def test_compare_an_unknown_district_falls_back_to_the_extremes(self):
         _fill("Quận 7", TY)
@@ -1138,3 +1147,40 @@ class PageLanguageTests(TestCase):
         html = self._html("/offices/")
         self.assertIn('<span lang="vi">Liên hệ</span>', html)
         self.assertIn('<span lang="vi">Đang cập nhật</span>', html)
+
+
+class DistrictOrderTests(SimpleTestCase):
+    def test_numbers_then_named_quan_then_city_then_huyen_then_the_rest(self):
+        names = [
+            "No district", "Huyện Nhà Bè", "Quận 10", "Thành phố Thủ Đức",
+            "Quận Tân Bình", "Quận 2", "Huyện Bình Chánh", "Quận 1", "Quận Bình Thạnh",
+        ]
+        self.assertEqual(
+            sorted(names, key=district_order),
+            [
+                "Quận 1", "Quận 2", "Quận 10", "Quận Bình Thạnh", "Quận Tân Bình",
+                "Thành phố Thủ Đức", "Huyện Bình Chánh", "Huyện Nhà Bè", "No district",
+            ],
+        )
+
+
+class AnomalyExplainerTests(TestCase):
+    def test_explainer_figures_match_the_scoring_constants(self):
+        from listings.management.commands import score_listings as s
+        from listings.ml.dataset import MAX_AREA_SQM, MAX_BEDROOMS
+
+        listing = _make_listing(source_id="ex1", url="https://alonhadat.com.vn/ex1.html")
+        html = " ".join(self.client.get(f"/listing/{listing.pk}/").content.decode().split())
+
+        self.assertIn("What is the anomaly check?", html)
+        for phrase in (
+            f"among the {100 - s.PRICE_GAP_PERCENTILE}% furthest below",
+            f"among the {100 - s.PRICE_GAP_PERCENTILE}% furthest above",
+            f"fewer than {s.LOW_PHOTOS_THRESHOLD} photos",
+            f"more than {s.STALE_LISTING_THRESHOLD_DAYS} days ago",
+            f"area over {MAX_AREA_SQM} m²",
+            f"more than {MAX_BEDROOMS} bedrooms",
+            f"at least {s.PRICE_GAP_MIN_SAMPLE} listings",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, html)

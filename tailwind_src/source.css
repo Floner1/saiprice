@@ -42,8 +42,11 @@
 
 /* One rule each instead of a class on every heading and every focusable element,
    so a new page cannot miss them. Utilities still win over these when a template
-   sets its own weight. */
+   sets its own weight. The ring is for keyboard users only: browsers match
+   :focus-visible on a mouse click into a text field or a select, so base.html
+   marks the page with data-pointer on a mouse or touch press and clears it on Tab. */
 @layer base {
   h1, h2, h3 { font-weight: 600; }
   :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+  :root[data-pointer] :focus-visible { outline: none; }
 }

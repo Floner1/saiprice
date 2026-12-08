@@ -11,7 +11,7 @@
 {% else %}
 <li class="flex flex-wrap items-center gap-x-3 py-1 border-b border-line text-base text-muted">
   <span class="w-full sm:w-44 shrink-0 text-ink">{{ row.label }}</span>
-  <span class="flex-1">{% if not row.priced %}no published rent{% elif row.low == row.high %}{{ row.low|floatformat:1 }}{% else %}{{ row.low|floatformat:1 }}–{{ row.high|floatformat:1 }}{% endif %}</span>
+  <span class="flex-1">{% if not row.priced %}No published rent{% elif row.low == row.high %}{{ row.low|floatformat:1 }}{% else %}{{ row.low|floatformat:1 }}–{{ row.high|floatformat:1 }}{% endif %}</span>
   <span class="w-28 shrink-0 text-right tabular-nums">{{ row.priced }} of {{ row.total }}</span>
 </li>
 {% endif %}

@@ -11,49 +11,49 @@
 
   {# 68 = the filter column's lg:w-60 plus lg:gap-8. The heading's margins, and the results div's 2xl:mr-68 must change with it. #}
   <div class="lg:flex lg:gap-8">
-  <form method="get" class="mb-6 space-y-2 text-sm lg:mb-0 lg:w-60 lg:shrink-0">
+  <form method="get" class="mb-6 space-y-3 text-sm lg:mb-0 lg:w-60 lg:shrink-0">
     <input type="search" name="q" value="{{ request.GET.q }}" placeholder="Search address or building"
-           class="h-11.5 w-full border border-line bg-card placeholder:text-muted px-2 py-2.5 text-base">
-    <div class="grid grid-cols-2 gap-2 lg:grid-cols-1">
+           class="h-13 w-full border-0 border-b-2 border-accent bg-transparent placeholder:text-muted py-3 text-lg">
+    <div class="grid grid-cols-2 gap-x-4 gap-y-3 lg:grid-cols-1">
       {% with n=selected_districts|length %}
-      <details class="w-full border border-line bg-card text-base"{% if n %} open{% endif %}>
-        <summary class="cursor-pointer px-2 py-2.5">{% if n == 0 %}All districts{% elif n == 1 %}{{ selected_districts.0 }}{% else %}{{ n }} districts{% endif %}</summary>
-        <fieldset class="max-h-64 overflow-y-auto border-t border-line">
+      <details class="group w-full text-lg"{% if n %} open{% endif %}>
+        <summary class="flex cursor-pointer list-none items-center justify-between gap-2 border-b-2 border-accent py-3 [&::-webkit-details-marker]:hidden"><span>{% if n == 0 %}All districts{% elif n == 1 %}{{ selected_districts.0 }}{% else %}{{ n }} districts{% endif %}</span><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="h-5 w-5 shrink-0 text-accent transition-transform group-open:rotate-180 motion-reduce:transition-none"><path d="M4 6l4 4 4-4"/></svg></summary>
+        <fieldset class="pt-1">
           <legend class="sr-only">Districts</legend>
           {% for d in districts %}
-          <label class="flex cursor-pointer items-center gap-2 px-2 py-1.5"><input type="checkbox" name="district" value="{{ d }}"{% if d in selected_districts %} checked{% endif %} class="accent-accent">{{ d }}</label>
+          <label class="flex cursor-pointer items-center gap-2 py-1.5"><input type="checkbox" name="district" value="{{ d }}"{% if d in selected_districts %} checked{% endif %} class="accent-accent">{{ d }}</label>
           {% endfor %}
         </fieldset>
       </details>
       {% endwith %}
       {% with n=selected_types|length %}
-      <details class="w-full border border-line bg-card text-base"{% if n %} open{% endif %}>
-        <summary class="cursor-pointer px-2 py-2.5">{% if n == 0 %}All types{% elif n == 1 %}{{ selected_types.0|capfirst }}{% else %}{{ n }} types{% endif %}</summary>
-        <fieldset class="border-t border-line">
+      <details class="group w-full text-lg"{% if n %} open{% endif %}>
+        <summary class="flex cursor-pointer list-none items-center justify-between gap-2 border-b-2 border-accent py-3 [&::-webkit-details-marker]:hidden"><span>{% if n == 0 %}All types{% elif n == 1 %}{{ selected_types.0|capfirst }}{% else %}{{ n }} types{% endif %}</span><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="h-5 w-5 shrink-0 text-accent transition-transform group-open:rotate-180 motion-reduce:transition-none"><path d="M4 6l4 4 4-4"/></svg></summary>
+        <fieldset class="pt-1">
           <legend class="sr-only">Property types</legend>
           {% for value, label in property_types %}
-          <label class="flex cursor-pointer items-center gap-2 px-2 py-1.5"><input type="checkbox" name="property_type" value="{{ value }}"{% if value in selected_types %} checked{% endif %} class="accent-accent">{{ label|capfirst }}</label>
+          <label class="flex cursor-pointer items-center gap-2 py-1.5"><input type="checkbox" name="property_type" value="{{ value }}"{% if value in selected_types %} checked{% endif %} class="accent-accent">{{ label|capfirst }}</label>
           {% endfor %}
         </fieldset>
       </details>
       {% endwith %}
       {% with n=selected_status_labels|length %}
-      <details class="col-span-2 w-full border border-line bg-card text-base lg:col-span-1"{% if n %} open{% endif %}>
-        <summary class="cursor-pointer px-2 py-2.5">{% if n == 0 %}All statuses{% elif n == 1 %}{{ selected_status_labels.0 }}{% else %}{{ n }} statuses{% endif %}</summary>
-        <fieldset class="border-t border-line">
+      <details class="group col-span-2 w-full text-lg lg:col-span-1"{% if n %} open{% endif %}>
+        <summary class="flex cursor-pointer list-none items-center justify-between gap-2 border-b-2 border-accent py-3 [&::-webkit-details-marker]:hidden"><span>{% if n == 0 %}All statuses{% elif n == 1 %}{{ selected_status_labels.0 }}{% else %}{{ n }} statuses{% endif %}</span><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="h-5 w-5 shrink-0 text-accent transition-transform group-open:rotate-180 motion-reduce:transition-none"><path d="M4 6l4 4 4-4"/></svg></summary>
+        <fieldset class="pt-1">
           <legend class="sr-only">Statuses</legend>
           {% for value, label in status_choices %}
-          <label class="flex cursor-pointer items-center gap-2 px-2 py-1.5"><input type="checkbox" name="status" value="{{ value }}"{% if value in selected_statuses %} checked{% endif %} class="accent-accent">{{ label }}</label>
+          <label class="flex cursor-pointer items-center gap-2 py-1.5"><input type="checkbox" name="status" value="{{ value }}"{% if value in selected_statuses %} checked{% endif %} class="accent-accent">{{ label }}</label>
           {% endfor %}
         </fieldset>
       </details>
       {% endwith %}
       <input type="number" name="min_price" value="{{ request.GET.min_price }}" placeholder="Min price (VND)"
-             class="h-11.5 w-full border border-line bg-card placeholder:text-muted px-2 py-2.5 text-base">
+             class="h-13 w-full border-0 border-b-2 border-accent bg-transparent placeholder:text-muted py-3 text-lg">
       <input type="number" name="max_price" value="{{ request.GET.max_price }}" placeholder="Max price (VND)"
-             class="h-11.5 w-full border border-line bg-card placeholder:text-muted px-2 py-2.5 text-base">
+             class="h-13 w-full border-0 border-b-2 border-accent bg-transparent placeholder:text-muted py-3 text-lg">
     </div>
-    <div class="flex gap-6 pl-2.25 text-base lg:flex-wrap lg:gap-y-0">
+    <div class="flex gap-6 text-base lg:flex-wrap lg:gap-y-0">
       <button type="submit" class="relative cursor-pointer py-3 font-medium after:absolute after:bottom-2 after:left-0 after:h-0.5 after:w-full after:will-change-transform after:origin-left after:bg-current after:transition-transform after:duration-500 after:ease-out motion-reduce:after:transition-none after:scale-x-0 hover:after:scale-x-100">Filter</button>
       <a href="{% url 'listing-list' %}" class="relative py-3 font-medium text-accent after:absolute after:bottom-2 after:left-0 after:h-0.5 after:w-full after:will-change-transform after:origin-left after:bg-current after:transition-transform after:duration-500 after:ease-out motion-reduce:after:transition-none after:scale-x-0 hover:after:scale-x-100">Clear</a>
     </div>

@@ -4,6 +4,7 @@ from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
 
 from listings.models import OfficeBuilding
+from listings.tests.test_views import compare_sentence
 from listings.office_analytics import (
     MIN_SUMMARY_N,
     axis_top,
@@ -211,4 +212,6 @@ class OfficeDashboardViewTests(TestCase):
             _save(100 + n, rent=20 + n, district="Quận 3")
         html = " ".join(self.client.get("/offices/").content.decode().split())
         self.assertIn("Quận 1: median 14.5 USD, middle half 11.8 to 17.3", html)
-        self.assertIn("Quận 3 asks about 1.7 times as much rent per m² as Quận 1.", html)
+        self.assertEqual(
+            compare_sentence(html), "Quận 3 asks about 1.7 times as much rent per m² as Quận 1."
+        )

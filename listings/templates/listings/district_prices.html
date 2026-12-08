@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Price per m² by district · SaiPrice{% endblock %}
+{% block title %}SaiPrice · Price per m² by district{% endblock %}
 
 {% block content %}
 <div class="lg:mx-auto lg:max-w-4xl">
@@ -71,35 +71,35 @@
         <thead class="text-muted">
           <tr class="border-b border-line">
             <th scope="col" class="py-1 pr-3 text-left font-normal">District</th>
-            <th scope="col" class="py-1 px-3 text-right font-normal">Median</th>
-            <th scope="col" class="py-1 px-3 text-right font-normal">Middle half</th>
-            <th scope="col" class="py-1 px-3 text-right font-normal">Listings</th>
-            <th scope="col" class="py-1 pl-3 text-right font-normal">With reposts</th>
+            <th scope="col" class="py-1 px-3 text-center font-normal">Median (triệu/m²)</th>
+            <th scope="col" class="py-1 px-3 text-center font-normal">Middle half</th>
+            <th scope="col" class="py-1 px-3 text-center font-normal">Listings</th>
+            <th scope="col" class="py-1 pl-3 text-center font-normal">With reposts</th>
           </tr>
         </thead>
         <tbody>
           {% for row in districts %}
           <tr class="even:bg-zebra">
             <th scope="row" class="py-1 pr-3 text-left font-normal">{{ row.district }}</th>
-            <td class="py-1 px-3 text-right">{{ row.median_million|floatformat:1 }}</td>
-            <td class="py-1 px-3 text-right">{{ row.p25_million|floatformat:1 }}–{{ row.p75_million|floatformat:1 }}</td>
-            <td class="py-1 px-3 text-right">{{ row.distinct_count }}</td>
-            <td class="py-1 pl-3 text-right">{{ row.listing_count }}</td>
+            <td class="py-1 px-3 text-center">{{ row.median_million|floatformat:1 }}</td>
+            <td class="py-1 px-3 text-center">{{ row.p25_million|floatformat:1 }}–{{ row.p75_million|floatformat:1 }}</td>
+            <td class="py-1 px-3 text-center">{{ row.distinct_count }}</td>
+            <td class="py-1 pl-3 text-center">{{ row.listing_count }}</td>
           </tr>
           {% endfor %}
           {% for row in thin_districts %}
           <tr class="even:bg-zebra">
             <th scope="row" class="py-1 pr-3 text-left font-normal">{{ row.district }}</th>
-            <td class="py-1 px-3 text-right">-</td>
-            <td class="py-1 px-3 text-right">-</td>
-            <td class="py-1 px-3 text-right">{{ row.distinct_count }}</td>
-            <td class="py-1 pl-3 text-right">{{ row.listing_count }}</td>
+            <td class="py-1 px-3 text-center">-</td>
+            <td class="py-1 px-3 text-center">-</td>
+            <td class="py-1 px-3 text-center">{{ row.distinct_count }}</td>
+            <td class="py-1 pl-3 text-center">{{ row.listing_count }}</td>
           </tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
-    <p class="text-muted mt-2">Medians in triệu/m². Middle half is the 25th to 75th percentile. "With reposts" counts every post, including copies at the same price and area.</p>
+    <p class="text-muted mt-2">Middle half is the 25th to 75th percentile. "With reposts" counts every post, including copies at the same price and area.</p>
   </details>
 </section>
 {% endif %}

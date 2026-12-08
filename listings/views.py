@@ -1,3 +1,4 @@
+import re
 from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
@@ -9,6 +10,18 @@ from listings.analytics import accuracy_trend, bar_max, recent_runs, scrapes_per
 from listings.district_analytics import PUBLIC_SOURCES, dashboard as district_dashboard
 from listings.models import Listing, ScoringRun, ScrapeRun
 from listings.office_analytics import dashboard as office_dashboard
+
+
+def district_order(name):
+    """Sort key for district pickers: Quận 1 to Quận 12 by number, then named
+    Quận, Thành phố and Huyện, each A to Z, then anything else (No district)."""
+    numbered = re.fullmatch(r"Quận (\d+)", name)
+    if numbered:
+        return (0, int(numbered.group(1)), "")
+    for rank, prefix in enumerate(("Quận ", "Thành phố ", "Huyện "), 1):
+        if name.startswith(prefix):
+            return (rank, 0, name)
+    return (4, 0, name)
 
 
 def _to_decimal(value):
@@ -109,8 +122,8 @@ class ListingListView(PageSlotsMixin, ListView):
             .exclude(district="")
             .values_list("district", flat=True)
             .distinct()
-            .order_by("district")
         )
+        ctx["districts"] = sorted(ctx["districts"], key=district_order)
         ctx["property_types"] = Listing.PROPERTY_TYPE_CHOICES
         ctx["selected_districts"] = self.request.GET.getlist("district")
         ctx["selected_types"] = self.request.GET.getlist("property_type")
@@ -151,25 +164,26 @@ def _comparison(rows, name, median, params):
     """Two ranked rows picked by ?a= and ?b=, for the "asks about N times" line.
 
     Rows come sorted dearest first, so an unknown or missing pick falls back
-    to the dearest and the cheapest. The sentence always names the dearer
-    one first, so it never reads "0.6 times as much". Every shown median is
-    above zero: the apartment floor and published rents see to that.
+    to the dearest and the cheapest. The picks keep the reader's order, so
+    the ratio is a over b and can fall below 1. Every shown median is above
+    zero: the apartment floor and published rents see to that.
     """
     if len(rows) < 2:
         return None
     by_name = {r[name]: r for r in rows}
     a = by_name.get(params.get("a"), rows[0])
     b = by_name.get(params.get("b"), rows[-1])
-    dear, cheap = sorted((a, b), key=lambda r: -r[median])
-    ratio = dear[median] / cheap[median]
+    ratio = a[median] / b[median]
     return {
-        "names": list(by_name),
+        "names": sorted(by_name, key=district_order),
         "a": a[name],
         "b": b[name],
-        "dear": dear[name],
-        "cheap": cheap[name],
         "ratio": ratio,
-        "same": ratio < 1.05,
+        "same": abs(ratio - 1) < 0.05,
+        "pickers": [
+            ("a", a[name], "First district"),
+            ("b", b[name], "Second district"),
+        ],
     }
 
 
