@@ -6,6 +6,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}SaiPrice{% endblock %}</title>
 <meta name="description" content="{% block description %}Asking prices from public Ho Chi Minh City property listings, set next to a model estimate.{% endblock %}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="SaiPrice">
+<meta property="og:title" content="SaiPrice · Ho Chi Minh City asking prices and model estimates">
+<meta property="og:description" content="Asking prices from public Ho Chi Minh City property listings, set next to a model estimate.">
+<meta property="og:url" content="{{ request.build_absolute_uri }}">
+<meta property="og:image" content="{{ request.scheme }}://{{ request.get_host }}{% static 'brand/og-image.png' %}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="SaiPrice logo">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="{% static 'brand/favicon.ico' %}" sizes="any">
 <link rel="icon" type="image/png" sizes="16x16" href="{% static 'brand/favicon-16.png' %}">
 <link rel="icon" type="image/png" sizes="32x32" href="{% static 'brand/favicon-32.png' %}">
