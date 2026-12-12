@@ -5,6 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}SaiPrice{% endblock %}</title>
+<meta name="description" content="{% block description %}Asking prices from public Ho Chi Minh City property listings, set next to a model estimate.{% endblock %}">
 <link rel="icon" href="{% static 'brand/favicon.ico' %}" sizes="any">
 <link rel="icon" type="image/png" sizes="16x16" href="{% static 'brand/favicon-16.png' %}">
 <link rel="icon" type="image/png" sizes="32x32" href="{% static 'brand/favicon-32.png' %}">
@@ -33,7 +34,7 @@ addEventListener("DOMContentLoaded", () => document.querySelectorAll("[data-vnd]
 {% with n=request.resolver_match.url_name btn="relative py-4 text-base font-medium after:absolute after:bottom-2 after:left-0 after:h-0.5 after:w-full after:will-change-transform after:origin-left after:bg-current after:transition-transform after:duration-500 after:ease-out motion-reduce:after:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" %}
 <nav aria-label="Main" class="border-b border-line">
   <div class="mx-auto flex max-w-2xl flex-col items-start gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between lg:max-w-none lg:px-8">
-    <a href="{% url 'listing-list' %}" class="shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"><img src="{% static 'brand/saiprice-aperture-logo-horizontal.svg' %}" alt="" class="h-10 w-auto"><span class="sr-only">SaiPrice</span></a>
+    <a href="{% url 'landing' %}" class="shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"><img src="{% static 'brand/saiprice-aperture-logo-horizontal.svg' %}" alt="" class="h-10 w-auto"><span class="sr-only">SaiPrice</span></a>
     <div class="flex flex-wrap gap-3 sm:gap-2 lg:gap-6">
       <a href="{% url 'listing-list' %}" {% if n == "listing-list" or n == "listing-detail" %}aria-current="page" class="{{ btn }} text-accent"{% else %}class="{{ btn }} after:scale-x-0 hover:after:scale-x-100"{% endif %}>Residential</a>
       <a href="{% url 'district-prices' %}" {% if n == "district-prices" %}aria-current="page" class="{{ btn }} text-accent"{% else %}class="{{ btn }} after:scale-x-0 hover:after:scale-x-100"{% endif %}>Districts</a>

@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+{% block title %}SaiPrice · Ho Chi Minh City asking prices and model estimates{% endblock %}
+{% block description %}SaiPrice puts the asking price of a Ho Chi Minh City apartment next to a model estimate, so you can see what deserves a closer look.{% endblock %}
+
+{% block content %}
+{% with link="relative py-4 font-medium after:absolute after:bottom-2 after:left-0 after:h-0.5 after:w-full after:will-change-transform after:origin-left after:bg-current after:transition-transform after:duration-500 after:ease-out motion-reduce:after:transition-none after:scale-x-0 hover:after:scale-x-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" updated=last_updated|date:"d/m/Y" %}
+<div class="lg:mx-auto lg:max-w-6xl">
+
+<section id="hero" class="lg:grid lg:grid-cols-2 lg:gap-16">
+  <div class="lg:pt-4">
+    <h1 class="text-3xl text-balance sm:text-4xl lg:text-5xl">Ho Chi Minh City property prices deserve a clearer picture.</h1>
+    <p class="mt-4 max-w-prose text-lg text-muted">SaiPrice puts the asking price of a Ho Chi Minh City apartment next to a model estimate, so you can see what deserves a closer look.</p>
+    <p class="mt-6 flex flex-wrap items-center gap-x-8 gap-y-2">
+      {# The span carries the shared underline, so it runs under the words, not across the button's padding. #}
+      <a href="{% url 'listing-list' %}" class="inline-flex rounded-sp-sm bg-accent px-5 text-card"><span class="{{ link }}">Explore SaiPrice</span></a>
+      <a href="#how-it-works" class="{{ link }} text-accent">How it works</a>
+    </p>
+  </div>
+  {% if hero_rows %}
+  <div class="mt-10 lg:mt-0">
+    <p class="border-b-2 border-ink pb-3 text-base text-muted">Listings marked Below estimate. Asking prices from alonhadat.com.vn, last updated {{ updated }}.</p>
+    {% for listing in hero_rows %}{% include "listings/_listing_card.html" %}{% endfor %}
+  </div>
+  {% endif %}
+</section>
+
+<section id="proof" aria-label="What the listings page holds" class="mt-12 border-y border-line py-6">
+  {% if listing_count %}
+  <p class="flex flex-wrap gap-x-10 gap-y-2 text-lg">
+    <span><span class="text-3xl font-semibold">{{ listing_count|floatformat:"0g" }}</span> listings</span>
+    <span><span class="text-3xl font-semibold">{{ district_count|floatformat:"0g" }}</span> districts</span>
+    <span>Last updated <span class="text-3xl font-semibold">{{ updated }}</span></span>
+  </p>
+  <p class="mt-2 text-base text-muted">These are the active alonhadat.com.vn listings that the listings page shows.</p>
+  {% else %}
+  <p class="text-lg text-muted">No listings have been collected yet.</p>
+  {% endif %}
+</section>
+
+{% with districts=district_view.districts|slice:":5" %}
+<section id="product" class="mt-16">
+  <h2 class="mb-6 border-b-2 border-ink pb-3 text-xl">What the pages show</h2>
+  {% if not product_rows and not districts and not office_view.priced %}
+  <p class="text-base text-muted">Nothing to show here yet. The residential, district and office pages fill in as listings are collected.</p>
+  {% endif %}
+
+  {% if product_rows %}
+  <div class="mb-12">
+    <h3 class="text-lg">Residential listings</h3>
+    <p class="mb-2 text-base text-muted">{{ product_rows|length }} more listing{{ product_rows|pluralize }} marked Below estimate, as the listings page shows them. Asking prices from alonhadat.com.vn, last updated {{ updated }}.</p>
+    {% for listing in product_rows %}{% include "listings/_listing_card.html" %}{% endfor %}
+  </div>
+  {% endif %}
+
+  <div class="lg:grid lg:grid-cols-2 lg:gap-12">
+    {% if districts %}
+    <div id="districts-view" class="mb-12 lg:mb-0">
+      <h3 class="text-lg">Price per m² by district</h3>
+      <p class="text-base text-muted">Median asking price for apartments for sale, last {{ district_view.fresh_days }} days, in triệu/m² (million VND per m²).</p>
+      <p class="mb-3 text-base text-muted">Listings come from alonhadat.com.vn and homedy.com, seen in the last {{ district_view.fresh_days }} days, up to {% now "d/m/Y" %}. These are the {{ districts|length }} highest of the {{ district_view.districts|length }} districts with enough listings for a median.</p>
+      <div class="flex items-end gap-x-3 pb-1 border-b border-ink text-base text-muted" aria-hidden="true">
+        <span class="hidden sm:block sm:w-44 shrink-0">District</span>
+        <span class="flex-1"></span>
+        <span class="w-16 shrink-0 text-right">Listings</span>
+      </div>
+      <ul>
+        {% for row in districts %}
+        <li class="py-2 border-b border-line text-base">
+          <span class="sr-only">{{ row.district }}: median {{ row.median_million|floatformat:1 }} triệu/m², middle half {{ row.p25_million|floatformat:0 }} to {{ row.p75_million|floatformat:0 }}, {{ row.distinct_count }} listings</span>
+          <div class="flex flex-wrap items-center gap-x-3" aria-hidden="true">
+            <span class="w-full sm:w-44 shrink-0">{{ row.district }}</span>
+            {% include "listings/_band.html" with bar=row.bar median=row.median_million p25=row.p25_million p75=row.p75_million places=0 over=row.over_axis %}
+            <span class="w-16 shrink-0 text-right tabular-nums text-muted">{{ row.distinct_count }}</span>
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+
+    {% if office_view.grades and office_view.priced %}
+    <div id="offices-view">
+      <h3 class="text-lg">Office rent by grade</h3>
+      <p class="text-base text-muted">Asking rents for Ho Chi Minh City offices, in USD per m² per month. Crawled {{ office_view.dates.crawled|date:"d/m/Y" }}.</p>
+      <p class="mb-3 text-base text-muted">Rents come from maisonoffice.vn, one broker's catalogue of office buildings. {{ office_view.priced }} of {{ office_view.total }} buildings publish a rent.</p>
+      <div class="flex items-end gap-x-3 pb-1 border-b border-ink text-base text-muted" aria-hidden="true">
+        <span class="hidden sm:block sm:w-44 shrink-0">Grade</span>
+        <span class="flex-1"></span>
+        <span class="w-28 shrink-0 text-right">Priced</span>
+      </div>
+      <ul>
+        {% for row in office_view.grades %}{% include "listings/_rent_row.html" %}{% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% endwith %}
+
+<section id="how-it-works" class="mt-16 lg:grid lg:grid-cols-2 lg:gap-12">
+  <div>
+    <h2 class="mb-6 border-b-2 border-ink pb-3 text-xl">How the estimate works</h2>
+    <div class="max-w-prose space-y-3 text-base">
+      <p>The model estimates a typical asking price from other listings' asking prices. It never sees what a property sold for.</p>
+      <p>It reads the floor area, the days since the listing was posted, and the median asking price of the training listings in its district.</p>
+      <p>It is a random forest. A linear regression was trained on the same listings, and the random forest had the smaller error on listings held back from training.</p>
+    </div>
+    {% if hero_rows %}{% with example=hero_rows.0 %}
+    <dl class="mt-6 text-lg">
+      <div class="flex justify-between gap-6 border-b border-line py-3"><dt class="text-muted">Listing</dt><dd class="text-right"><a href="{% url 'listing-detail' example.pk %}" class="text-accent" lang="vi">{{ example.title|truncatewords:8 }}</a></dd></div>
+      <div class="flex justify-between gap-6 border-b border-line py-3"><dt class="text-muted">Asking price</dt><dd class="font-semibold">{{ example.price_display }}</dd></div>
+      <div class="flex justify-between gap-6 border-b border-line py-3"><dt class="text-muted">Model estimate</dt><dd class="font-semibold">{{ example.predicted_price_display }}</dd></div>
+    </dl>
+    <p class="mt-2 text-base text-muted">The first listing above, last updated {{ updated }}. The estimate is based on what similar listings ask, so it says nothing about what the property would sell for.</p>
+    {% endwith %}{% endif %}
+  </div>
+  <div class="mt-10 lg:mt-0">
+    <h3 class="mb-3 text-lg">Where it is weak</h3>
+    <ul class="max-w-prose text-base">
+      <li class="border-b border-line py-2">It was trained on apartments, so it prices a villa as an apartment of the same size in the same district.</li>
+      <li class="border-b border-line py-2">The source appears to reset the posted date when an agent refreshes a listing, so the age the model reads can be too short.</li>
+      <li class="border-b border-line py-2">Rentals, very large units and whole buildings get no estimate.</li>
+      <li class="border-b border-line py-2">On 409 test listings, half of the estimates were within 24.4% of the asking price and half were further off (figures as of 16 November 2026). This measures distance from asking prices. It does not measure property value.</li>
+    </ul>
+    <h3 class="mt-8 mb-3 text-lg">What a flag means</h3>
+    <div class="max-w-prose space-y-3 text-base">
+      <p>A flag marks a listing worth a closer look. It does not say the listing is good or bad.</p>
+      <p><span class="font-medium text-price-text">Below estimate <span aria-hidden="true" class="text-xl leading-none">↓</span></span> means the gap between the estimate and the asking price is among the widest in that scoring run. A listing can sit well under its estimate and carry no flag.</p>
+      <p><span class="font-medium text-premium-text">Above estimate <span aria-hidden="true" class="text-xl leading-none">↑</span></span> is the same gap the other way. Few photos, Long on the market and Check details mark thin or odd listing data.</p>
+    </div>
+  </div>
+</section>
+
+<section id="data-and-method" class="mt-16">
+  <h2 class="mb-6 border-b-2 border-ink pb-3 text-xl">Data and method</h2>
+  <div class="lg:grid lg:grid-cols-2 lg:gap-12">
+    <div class="max-w-prose space-y-3 text-base">
+      <p>An asking price is the price a seller or agent puts on a public listing. SaiPrice has no sale prices.</p>
+      <p>A scraper on one local machine collects listings on a schedule. This site reads a copy of that database.{% if last_updated %} Last updated {{ updated }}.{% endif %}</p>
+      <p>A listing counts as active until a crawl marks it delisted. That check rarely runs, so some listings may have left the market. Days the machine is off leave gaps.</p>
+      <p>The code is public on <a href="https://github.com/Floner1/saiprice" class="{{ link }} text-accent">GitHub</a>.</p>
+    </div>
+    <dl class="mt-6 text-base lg:mt-0">
+      <div class="flex justify-between gap-6 border-b border-line py-3"><dt class="text-muted">Listings and flags</dt><dd class="text-right">alonhadat.com.vn</dd></div>
+      <div class="flex justify-between gap-6 border-b border-line py-3"><dt class="text-muted">District medians</dt><dd class="text-right">alonhadat.com.vn and homedy.com</dd></div>
+      <div class="flex justify-between gap-6 border-b border-line py-3"><dt class="text-muted">Office rents</dt><dd class="text-right">maisonoffice.vn</dd></div>
+    </dl>
+  </div>
+</section>
+
+</div>
+{% endwith %}
+{% endblock %}

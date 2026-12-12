@@ -1,0 +1,194 @@
+import re
+from datetime import datetime, timezone as dt_timezone
+from decimal import Decimal
+
+from django.test import TestCase
+from django.urls import reverse
+
+from listings.tests.test_district_analytics import TY, _fill
+from listings.tests.test_models import _make_listing as _make_any_listing
+from listings.tests.test_office_analytics import _save as _save_building
+
+ERROR_SENTENCE = (
+    "On 409 test listings, half of the estimates were within 24.4% of the asking "
+    "price and half were further off (figures as of 16 November 2026). This "
+    "measures distance from asking prices. It does not measure property value."
+)
+GAP = {"price_gap": {"triggered": True, "value": 0.4}}
+
+
+def _listing(n, **overrides):
+    return _make_any_listing(**{
+        "source_site": "alonhadat",
+        "source_id": f"l{n}",
+        "url": f"https://alonhadat.com.vn/l{n}.html",
+        "title": f"Căn hộ {n}",
+        **overrides,
+    })
+
+
+def _flagged(n, **overrides):
+    return _listing(n, **{
+        "price": Decimal(2 * TY),
+        "predicted_price": Decimal(3 * TY),
+        "is_anomaly": True,
+        "anomaly_reason": GAP,
+        **overrides,
+    })
+
+
+def _text(html):
+    main = re.search(r"<main[^>]*>(.*)</main>", html, re.S).group(1)
+    return " ".join(re.sub(r"<[^>]+>", " ", main).split())
+
+
+class RouteTests(TestCase):
+    def test_landing_is_the_root(self):
+        self.assertEqual(reverse("landing"), "/")
+        self.assertTemplateUsed(self.client.get("/"), "listings/landing.html")
+
+    def test_old_filter_links_on_the_root_redirect_to_listings(self):
+        response = self.client.get("/", {"district": "Quận 7", "page": 2})
+        self.assertRedirects(
+            response, "/listings/?district=Qu%E1%BA%ADn+7&page=2", fetch_redirect_response=False
+        )
+
+    def test_other_query_strings_stay_on_the_landing_page(self):
+        response = self.client.get("/", {"utm_source": "x"})
+        self.assertEqual(response.status_code, 200)
+
+    def test_listings_page_moved_to_listings(self):
+        self.assertEqual(reverse("listing-list"), "/listings/")
+        response = self.client.get("/listings/")
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "listings/listing_list.html")
+
+
+class LandingPageTests(TestCase):
+    def test_sections_render_in_order_inside_base(self):
+        _flagged(1)
+        html = self.client.get("/").content.decode()
+        self.assertRegex(html, r'<body[^>]*>\s*<nav aria-label="Main"')
+        self.assertIn("<footer", html)
+        ids = re.findall(r'<section id="([^"]+)"', html)
+        self.assertEqual(ids, ["hero", "proof", "product", "how-it-works", "data-and-method"])
+
+    def test_headline_and_supporting_copy(self):
+        response = self.client.get("/")
+        self.assertContains(response, "Ho Chi Minh City property prices deserve a clearer picture.")
+        self.assertContains(
+            response,
+            "SaiPrice puts the asking price of a Ho Chi Minh City apartment next to a "
+            "model estimate, so you can see what deserves a closer look.",
+        )
+        self.assertEqual(response.content.decode().count("<h1"), 1)
+
+    def test_primary_button_goes_to_listings_and_secondary_jumps_on_page(self):
+        html = self.client.get("/").content.decode()
+        self.assertRegex(html, r'<a href="/listings/"[^>]*>(<span[^>]*>)?Explore SaiPrice')
+        self.assertRegex(html, r'<a href="#how-it-works"[^>]*>How it works</a>')
+        self.assertIn('<section id="how-it-works"', html)
+
+    def test_error_figure_is_the_quoted_sentence_only(self):
+        text = _text(self.client.get("/").content.decode())
+        self.assertIn(ERROR_SENTENCE, text)
+        self.assertNotIn("accura", text.lower())
+
+    def test_page_avoids_banned_words(self):
+        _flagged(1)
+        text = _text(self.client.get("/").content.decode()).lower()
+        for word in ("daily", "live", "valuation", "sign up", "get started"):
+            with self.subTest(word=word):
+                self.assertNotRegex(text, rf"\b{word}\b")
+
+    def test_title_and_meta_description(self):
+        html = self.client.get("/").content.decode()
+        self.assertRegex(html, r'<meta name="description" content="[^"]+">')
+        self.assertIn("<title>SaiPrice", html)
+
+    def test_logo_links_home_and_residential_links_to_listings(self):
+        html = self.client.get("/").content.decode()
+        nav = re.search(r'<nav aria-label="Main".*?</nav>', html, re.S).group()
+        hrefs = re.findall(r'<a href="([^"]*)"', nav)
+        self.assertEqual(hrefs[:2], ["/", "/listings/"])
+        self.assertNotIn('aria-current="page"', nav)
+
+
+class ProofStripTests(TestCase):
+    def test_counts_and_date_follow_the_listings_page_queryset(self):
+        seen = datetime(2026, 12, 10, 10, 0, tzinfo=dt_timezone.utc)
+        earlier = seen.replace(hour=1)
+        later = datetime(2026, 12, 11, 8, 0, tzinfo=dt_timezone.utc)
+        _listing(1, district="Quận 1", last_seen_at=seen)
+        _listing(2, district="Quận 1", last_seen_at=earlier)
+        _listing(3, district="Quận 7", last_seen_at=earlier)
+        _listing(4, district="", last_seen_at=earlier)
+        _listing(5, district="Quận 9", is_active=False, last_seen_at=later)
+        _listing(6, district="Quận 12", source_site="homedy",
+                 url="https://homedy.com/l6", last_seen_at=later)
+
+        ctx = self.client.get("/").context
+        self.assertEqual(ctx["listing_count"], 4)
+        self.assertEqual(ctx["district_count"], 2)
+        self.assertEqual(ctx["last_updated"], seen)
+        text = _text(self.client.get("/").content.decode())
+        self.assertIn("4 listings", text)
+        self.assertIn("2 districts", text)
+        self.assertIn("10/12/2026", text)
+
+    def test_empty_database_still_renders(self):
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["hero_rows"], [])
+        self.assertNotContains(response, 'href="/listing/')
+        self.assertContains(response, "No listings have been collected yet.")
+        self.assertContains(response, "Nothing to show here yet.")
+
+
+class RowPickTests(TestCase):
+    def test_only_shown_rows_with_both_prices_and_below_estimate_without_check_details(self):
+        keep = _flagged(1)
+        _flagged(2, anomaly_reason={**GAP, "implausible_data": {"triggered": True, "value": ["area_sqm"]}})
+        also = _flagged(3, anomaly_reason={**GAP, "implausible_data": {"triggered": False, "value": []}})
+        _flagged(4, predicted_price=None)
+        _flagged(5, price=None)
+        _flagged(6, anomaly_reason={"price_gap": {"triggered": False, "value": 0.1}})
+        _flagged(7, is_active=False)
+        _flagged(8, source_site="homedy", url="https://homedy.com/l8")
+        _flagged(9, property_type="villa")
+        ctx = self.client.get("/").context
+        picked = ctx["hero_rows"] + ctx["product_rows"]
+        self.assertEqual([r.pk for r in picked], [also.pk, keep.pk])
+
+    def test_hero_takes_three_and_product_view_the_next_five(self):
+        rows = [_flagged(n) for n in range(10)]
+        ctx = self.client.get("/").context
+        newest = [r.pk for r in reversed(rows)]
+        self.assertEqual([r.pk for r in ctx["hero_rows"]], newest[:3])
+        self.assertEqual([r.pk for r in ctx["product_rows"]], newest[3:8])
+
+    def test_hero_rows_render_with_the_listing_card(self):
+        row = _flagged(1)
+        response = self.client.get("/")
+        self.assertTemplateUsed(response, "listings/_listing_card.html")
+        self.assertRegex(response.content.decode(), rf'href="/listing/{row.pk}/"[^>]*lang="vi"')
+        self.assertContains(response, "Below estimate")
+
+
+class OtherViewsTests(TestCase):
+    def test_district_and_office_views_left_out_without_rows(self):
+        html = self.client.get("/").content.decode()
+        self.assertNotIn('id="districts-view"', html)
+        self.assertNotIn('id="offices-view"', html)
+
+    def test_district_and_office_views_shown_with_their_sources(self):
+        _fill("Quận 7", TY)
+        for n in range(10):
+            _save_building(n, rent=10 + n, grade="A")
+        html = self.client.get("/").content.decode()
+        text = _text(html)
+        self.assertIn('id="districts-view"', html)
+        self.assertIn('id="offices-view"', html)
+        self.assertIn("alonhadat.com.vn and homedy.com", text)
+        self.assertIn("maisonoffice.vn", text)
+        self.assertIn("Grade A", text)

@@ -3,7 +3,9 @@ from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
 from django.contrib.auth.mixins import UserPassesTestMixin
-from django.db.models import Q
+from django.db.models import Max, Q
+from django.shortcuts import redirect
+from django.urls import reverse
 from django.views.generic import DetailView, ListView, TemplateView
 
 from listings.analytics import accuracy_trend, bar_max, recent_runs, scrapes_per_day
@@ -134,6 +136,53 @@ class ListingListView(PageSlotsMixin, ListView):
             label for code, label in STATUS_CHOICES if code in ctx["selected_statuses"]
         ]
         return ctx
+
+
+LISTING_PARAMS = {"district", "property_type", "status", "min_price", "max_price", "q", "page"}
+
+
+class LandingView(TemplateView):
+    template_name = "listings/landing.html"
+
+    def get(self, request, *args, **kwargs):
+        # The listings page lived at "/" until the landing page took it, so a
+        # shared filter link still has to reach the listings.
+        if LISTING_PARAMS & request.GET.keys():
+            return redirect(f"{reverse('listing-list')}?{request.GET.urlencode()}")
+        return super().get(request, *args, **kwargs)
+
+    def get_context_data(self, **kwargs):
+        # The listings page's own queryset, so every count here matches it.
+        shown = ListingListView.queryset.all()
+        examples = list(
+            shown.filter(
+                property_type="apartment",
+                anomaly_reason__price_gap__triggered=True,
+                price__isnull=False,
+                predicted_price__isnull=False,
+            )
+            # Not exclude(...triggered=True): NOT on a missing key is NULL in
+            # SQL, so that would also drop every row the rule never ran on.
+            .filter(
+                ~Q(anomaly_reason__has_key="implausible_data")
+                | Q(anomaly_reason__implausible_data__triggered=False)
+            )
+            .order_by(*ListingListView.ordering)[:8]
+        )
+        return {
+            **super().get_context_data(**kwargs),
+            "listing_count": shown.count(),
+            "district_count": shown.exclude(district__isnull=True)
+            .exclude(district="")
+            .values("district")
+            .distinct()
+            .count(),
+            "last_updated": shown.aggregate(at=Max("last_seen_at"))["at"],
+            "hero_rows": examples[:3],
+            "product_rows": examples[3:],
+            "district_view": district_dashboard(),
+            "office_view": office_dashboard(),
+        }
 
 
 class ListingDetailView(DetailView):

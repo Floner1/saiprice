@@ -6,7 +6,8 @@ from django.views.generic import TemplateView
 from listings import views
 
 urlpatterns = [
-    path("", views.ListingListView.as_view(), name="listing-list"),
+    path("", views.LandingView.as_view(), name="landing"),
+    path("listings/", views.ListingListView.as_view(), name="listing-list"),
     path("listing/<int:pk>/", views.ListingDetailView.as_view(), name="listing-detail"),
     path("health/", views.PipelineHealthView.as_view(), name="pipeline-health"),
     path("offices/", views.OfficeDashboardView.as_view(), name="office-dashboard"),

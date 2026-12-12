@@ -44,36 +44,36 @@ class DashboardListingListTests(TestCase):
         )
 
     def test_page_renders_with_result_count(self):
-        response = self.client.get("/")
+        response = self.client.get("/listings/")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["paginator"].count, 21)
         self.assertContains(response, "21 results")
 
     def test_first_page_shows_page_size_listings(self):
-        response = self.client.get("/")
+        response = self.client.get("/listings/")
         self.assertEqual(len(response.context["page_obj"]), 20)
 
     def test_page_2_shows_the_remaining_listing(self):
-        response = self.client.get("/", {"page": 2})
+        response = self.client.get("/listings/", {"page": 2})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(response.context["page_obj"]), 1)
         self.assertEqual(response.context["page_obj"][0].source_id, "v1")
 
     def test_invalid_page_param_returns_404_not_500(self):
-        self.assertEqual(self.client.get("/", {"page": "abc"}).status_code, 404)
-        self.assertEqual(self.client.get("/", {"page": "999"}).status_code, 404)
+        self.assertEqual(self.client.get("/listings/", {"page": "abc"}).status_code, 404)
+        self.assertEqual(self.client.get("/listings/", {"page": "999"}).status_code, 404)
 
     def test_scraped_title_is_html_escaped(self):
         _make_listing(
             source_id="xss", url="https://alonhadat.com.vn/xss.html",
             title='<script>alert("x")</script>',
         )
-        response = self.client.get("/")
+        response = self.client.get("/listings/")
         self.assertNotContains(response, '<script>alert("x")</script>')
         self.assertContains(response, "&lt;script&gt;")
 
     def test_list_links_to_detail(self):
-        response = self.client.get("/")
+        response = self.client.get("/listings/")
         listing = response.context["page_obj"][0]
         self.assertContains(response, f'href="/listing/{listing.pk}/"')
 
@@ -199,7 +199,7 @@ class DashboardStatusFilterTests(TestCase):
         _make_listing(source_id="s4", url="https://alonhadat.com.vn/s4.html")
 
     def _ids(self, params):
-        response = self.client.get("/", params)
+        response = self.client.get("/listings/", params)
         return response, [x.source_id for x in response.context["page_obj"]]
 
     def test_one_status(self):
@@ -246,63 +246,63 @@ class DashboardListingFilterTests(TestCase):
 
     def test_no_filter_returns_all_active(self):
         self.assertCountEqual(
-            self._ids(self.client.get("/")), ["f1", "f2", "f3"]
+            self._ids(self.client.get("/listings/")), ["f1", "f2", "f3"]
         )
 
     def test_filter_by_district(self):
         self.assertCountEqual(
-            self._ids(self.client.get("/", {"district": "Quận 7"})), ["f2", "f3"]
+            self._ids(self.client.get("/listings/", {"district": "Quận 7"})), ["f2", "f3"]
         )
 
     def test_filter_by_property_type(self):
         self.assertEqual(
-            self._ids(self.client.get("/", {"property_type": "house"})), ["f2"]
+            self._ids(self.client.get("/listings/", {"property_type": "house"})), ["f2"]
         )
 
     def test_filter_by_price_range(self):
         response = self.client.get(
-            "/", {"min_price": "3000000000", "max_price": "6000000000"}
+            "/listings/", {"min_price": "3000000000", "max_price": "6000000000"}
         )
         self.assertEqual(self._ids(response), ["f3"])
 
     def test_filters_combine(self):
         response = self.client.get(
-            "/", {"district": "Quận 7", "property_type": "apartment"}
+            "/listings/", {"district": "Quận 7", "property_type": "apartment"}
         )
         self.assertEqual(self._ids(response), ["f3"])
 
     def test_filter_by_several_districts(self):
-        response = self.client.get("/", {"district": ["Quận 1", "Quận 3"]})
+        response = self.client.get("/listings/", {"district": ["Quận 1", "Quận 3"]})
         self.assertEqual(self._ids(response), ["f1"])
 
     def test_filter_by_several_property_types(self):
-        response = self.client.get("/", {"property_type": ["house", "villa"]})
+        response = self.client.get("/listings/", {"property_type": ["house", "villa"]})
         self.assertEqual(self._ids(response), ["f2"])
 
     def test_selected_checkboxes_stay_checked(self):
-        response = self.client.get("/", {"property_type": ["house", "land"]})
+        response = self.client.get("/listings/", {"property_type": ["house", "land"]})
         self.assertContains(response, 'value="house" checked')
         self.assertContains(response, 'value="land" checked')
         self.assertNotContains(response, 'value="villa" checked')
         self.assertContains(response, "2 types")
 
     def test_search_matches_address(self):
-        self.assertEqual(self._ids(self.client.get("/", {"q": "Lê Lợi"})), ["f1"])
+        self.assertEqual(self._ids(self.client.get("/listings/", {"q": "Lê Lợi"})), ["f1"])
 
     def test_search_matches_project_name(self):
-        self.assertEqual(self._ids(self.client.get("/", {"q": "Vinhomes"})), ["f1"])
+        self.assertEqual(self._ids(self.client.get("/listings/", {"q": "Vinhomes"})), ["f1"])
 
     def test_search_matches_title(self):
-        self.assertEqual(self._ids(self.client.get("/", {"q": "Phú Mỹ Hưng"})), ["f2"])
+        self.assertEqual(self._ids(self.client.get("/listings/", {"q": "Phú Mỹ Hưng"})), ["f2"])
 
     def test_filter_by_price_range_accepts_grouping_commas(self):
         response = self.client.get(
-            "/", {"min_price": "3,000,000,000", "max_price": "6,000,000,000"}
+            "/listings/", {"min_price": "3,000,000,000", "max_price": "6,000,000,000"}
         )
         self.assertEqual(self._ids(response), ["f3"])
 
     def test_invalid_price_is_ignored_not_500(self):
-        response = self.client.get("/", {"min_price": "abc"})
+        response = self.client.get("/listings/", {"min_price": "abc"})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["paginator"].count, 3)
 
@@ -310,23 +310,23 @@ class DashboardListingFilterTests(TestCase):
         # nan/inf/huge-exponent construct as valid Decimals but blow up at the
         # DB layer; they must be dropped like any other bad input, not 500.
         for bad in ("nan", "inf", "1e999999"):
-            response = self.client.get("/", {"min_price": bad})
+            response = self.client.get("/listings/", {"min_price": bad})
             self.assertEqual(response.status_code, 200, bad)
             self.assertEqual(response.context["paginator"].count, 3, bad)
 
     def test_district_options_listed(self):
-        response = self.client.get("/")
+        response = self.client.get("/listings/")
         self.assertContains(response, 'name="district" value="Quận 1"')
         self.assertContains(response, 'name="district" value="Quận 7"')
 
     def test_form_reflects_selected_state(self):
-        response = self.client.get("/", {"district": "Quận 7", "q": "Linh"})
+        response = self.client.get("/listings/", {"district": "Quận 7", "q": "Linh"})
         self.assertContains(response, 'value="Linh"')
         self.assertContains(response, 'value="Quận 7" checked')
         self.assertNotContains(response, 'value="Quận 1" checked')
 
     def test_property_type_option_label_is_capitalised_value_is_not(self):
-        response = self.client.get("/")
+        response = self.client.get("/listings/")
         self.assertContains(response, 'value="apartment" class="accent-accent">Apartment</label>')
 
 
@@ -340,12 +340,12 @@ class DashboardFilterPaginationTests(TestCase):
             )
 
     def test_pagination_links_preserve_filters(self):
-        response = self.client.get("/", {"district": "Quận 7"})
+        response = self.client.get("/listings/", {"district": "Quận 7"})
         self.assertContains(response, "district=Qu")
         self.assertContains(response, "page=2")
 
     def test_page_2_with_filter_still_filters(self):
-        response = self.client.get("/", {"district": "Quận 7", "page": 2})
+        response = self.client.get("/listings/", {"district": "Quận 7", "page": 2})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["paginator"].count, 21)
         self.assertEqual(len(response.context["page_obj"]), 1)
@@ -420,7 +420,7 @@ class ListingCardContactAgentTests(TestCase):
             source_site="alonhadat", source_id="k-ag"
         )
         self._card(agent=agent, is_anomaly=True)
-        response = self.client.get("/")
+        response = self.client.get("/listings/")
         self.assertEqual(response.status_code, 200)
         for absent in ("tel:", "Call"):
             self.assertNotContains(response, absent)
@@ -441,7 +441,7 @@ class TemplateCommentTests(TestCase):
             source_id="m1", url="https://alonhadat.com.vn/m1.html",
             is_anomaly=True,
         )
-        self.assertNotRegex(self.client.get("/").content.decode(), r"\{#|#\}")
+        self.assertNotRegex(self.client.get("/listings/").content.decode(), r"\{#|#\}")
 
 
 class DashboardAnomalyBadgeTests(TestCase):
@@ -454,7 +454,7 @@ class DashboardAnomalyBadgeTests(TestCase):
                 "stale_listing": {"triggered": False, "value": 12},
             },
         )
-        response = self.client.get("/")
+        response = self.client.get("/listings/")
         # The status filter panel lists these words too, so match the card markup.
         self.assertContains(response, "Below estimate <span")
         self.assertContains(response, "Few photos <span")
@@ -466,7 +466,7 @@ class DashboardAnomalyBadgeTests(TestCase):
             anomaly_reason={"price_premium": {"triggered": True, "value": 0.9}},
         )
         _make_listing(source_id="pp2", url="https://alonhadat.com.vn/pp2.html")
-        response = self.client.get("/", {"status": "price_premium"})
+        response = self.client.get("/listings/", {"status": "price_premium"})
         self.assertContains(response, '<span class="text-base font-medium text-premium-text">Above estimate <span')
         self.assertEqual([x.source_id for x in response.context["page_obj"]], ["pp1"])
 
@@ -486,7 +486,7 @@ class DashboardAnomalyBadgeTests(TestCase):
         _make_listing(
             source_id="n1", url="https://alonhadat.com.vn/n1.html", is_anomaly=False,
         )
-        response = self.client.get("/")
+        response = self.client.get("/listings/")
         for chip in ("Below estimate <span", "Few photos <span", "Long on the market <svg"):
             self.assertNotContains(response, chip)
 
@@ -625,7 +625,7 @@ class MainNavTests(TestCase):
         _login_staff(self.client)
         listing = _make_listing()
         current = {
-            "/": "Residential",
+            "/listings/": "Residential",
             f"/listing/{listing.pk}/": "Residential",
             "/health/": "Health",
             "/offices/": "Offices",
@@ -647,7 +647,7 @@ class MainNavTests(TestCase):
                 self.assertEqual(
                     [(re.search(r'href="([^"]*)"', attrs).group(1), label)
                      for attrs, label in links],
-                    [("/", "SaiPrice"), ("/", "Residential"),
+                    [("/", "SaiPrice"), ("/listings/", "Residential"),
                      ("/districts/", "Districts"), ("/offices/", "Offices"),
                      ("/health/", "Health")],
                 )
@@ -661,7 +661,7 @@ class MainNavTests(TestCase):
             with self.subTest(user=user):
                 if user:
                     self.client.force_login(user)
-                html = self.client.get("/").content.decode()
+                html = self.client.get("/listings/").content.decode()
                 nav = re.search(r'<nav aria-label="Main".*?</nav>', html, re.S).group()
                 self.assertNotIn("/health/", nav)
                 self.assertIn("Districts", nav)
@@ -669,7 +669,7 @@ class MainNavTests(TestCase):
 
 class DesktopShellWidthTests(TestCase):
     def test_nav_main_and_footer_drop_max_width_from_lg(self):
-        html = self.client.get("/").content.decode()
+        html = self.client.get("/listings/").content.decode()
         nav = re.search(r'<nav aria-label="Main"[^>]*>\s*<div class="([^"]*)"', html)
         main = re.search(r'<main class="([^"]*)"', html)
         footer = re.search(r'<footer[^>]*>\s*<div class="([^"]*)"', html)
@@ -810,7 +810,7 @@ class DistrictPricesViewTests(TestCase):
         self.assertContains(response, "&lt;script&gt;x")
 
     def test_home_page_links_here(self):
-        self.assertContains(self.client.get("/"), 'href="/districts/"')
+        self.assertContains(self.client.get("/listings/"), 'href="/districts/"')
 
 
 class PublicSourcesTests(TestCase):
@@ -831,12 +831,12 @@ class PublicSourcesTests(TestCase):
         )
 
     def test_list_page_hides_homedy(self):
-        response = self.client.get("/")
+        response = self.client.get("/listings/")
         self.assertContains(response, "Alonhadat row")
         self.assertNotContains(response, "Homedy row")
 
     def test_district_filter_offers_no_homedy_only_district(self):
-        response = self.client.get("/")
+        response = self.client.get("/listings/")
         self.assertEqual(list(response.context["districts"]), ["Quận 7"])
 
     def test_detail_page_of_a_homedy_row_is_404(self):
@@ -901,11 +901,11 @@ class PaginationBarTests(TestCase):
         }
         for page, items in expected.items():
             with self.subTest(page=page):
-                bar = _pagination_bar(self.client.get("/", {"page": page}))
+                bar = _pagination_bar(self.client.get("/listings/", {"page": page}))
                 self.assertEqual(_page_items(bar), items)
 
     def test_current_page_is_a_still_underlined_span_not_a_link(self):
-        bar = _pagination_bar(self.client.get("/", {"page": 20}))
+        bar = _pagination_bar(self.client.get("/listings/", {"page": 20}))
         current = re.search(r'<span aria-current="page" class="([^"]*)">20</span>', bar)
         self.assertIsNotNone(current)
         self.assertIn("text-accent", current.group(1))
@@ -916,17 +916,17 @@ class PaginationBarTests(TestCase):
         ])
 
     def test_unavailable_previous_and_next_keep_their_slot_as_muted_text(self):
-        first = _pagination_bar(self.client.get("/", {"page": 1}))
+        first = _pagination_bar(self.client.get("/listings/", {"page": 1}))
         self.assertNotIn('rel="prev"', first)
         self.assertRegex(first, r'<span class="[^"]*text-muted[^"]*">.*?Previous')
         self.assertRegex(first, r'<a rel="next" href="\?page=2"')
-        last = _pagination_bar(self.client.get("/", {"page": 41}))
+        last = _pagination_bar(self.client.get("/listings/", {"page": 41}))
         self.assertNotIn('rel="next"', last)
         self.assertRegex(last, r'<span class="[^"]*text-muted[^"]*">.*?Next')
         self.assertRegex(last, r'<a rel="prev" href="\?page=40"')
 
     def test_every_link_keeps_the_active_filters(self):
-        bar = _pagination_bar(self.client.get("/", {**FILTERS, "page": 20}))
+        bar = _pagination_bar(self.client.get("/listings/", {**FILTERS, "page": 20}))
         hrefs = re.findall(r'href="([^"]*)"', bar)
         self.assertEqual(len(hrefs), 6)  # previous, 1, 19, 21, 41, next
         for href in hrefs:
@@ -936,7 +936,7 @@ class PaginationBarTests(TestCase):
                 self.assertEqual(query, {k: [v] for k, v in FILTERS.items()})
 
     def test_jump_forms_carry_the_filters_but_not_the_page(self):
-        bar = _pagination_bar(self.client.get("/", {**FILTERS, "page": 20}))
+        bar = _pagination_bar(self.client.get("/listings/", {**FILTERS, "page": 20}))
         self.assertNotIn("<details", bar)
         hidden = re.findall(r'<input type="hidden" name="([^"]*)" value="([^"]*)">', bar)
         self.assertEqual(sorted(hidden), sorted(list(FILTERS.items()) * 2))
@@ -952,7 +952,7 @@ class PaginationBarTests(TestCase):
         self.assertEqual(bar.count(">Pages 1–41 only</span>"), 2)
 
     def test_hostile_q_is_escaped_in_hrefs_and_hidden_inputs(self):
-        response = self.client.get("/", {"q": HOSTILE_Q, "page": 20})
+        response = self.client.get("/listings/", {"q": HOSTILE_Q, "page": 20})
         self.assertNotContains(response, "<script>alert(1)</script>")
         bar = _pagination_bar(response)
         for href in re.findall(r'href="([^"]*)"', bar):
@@ -962,18 +962,18 @@ class PaginationBarTests(TestCase):
 
     def test_hostile_parameter_name_is_escaped(self):
         # Hidden inputs reflect every parameter name, not just the five filters.
-        response = self.client.get("/", {HOSTILE_Q: "x", "page": 20})
+        response = self.client.get("/listings/", {HOSTILE_Q: "x", "page": 20})
         self.assertNotContains(response, "<script>alert(1)</script>")
         bar = _pagination_bar(response)
         for href in re.findall(r'href="([^"]*)"', bar):
             self.assertEqual(_query(href)[HOSTILE_Q], ["x"])
 
     def test_the_ellipsis_centers_near_the_ends_the_current_page_in_the_middle(self):
-        self.assertEqual(self.client.get("/", {"page": 2}).context["page_center"], ["…"])
-        self.assertEqual(self.client.get("/", {"page": 20}).context["page_center"], [20])
+        self.assertEqual(self.client.get("/listings/", {"page": 2}).context["page_center"], ["…"])
+        self.assertEqual(self.client.get("/listings/", {"page": 20}).context["page_center"], [20])
 
     def test_header_shows_the_page_number_and_no_flagged_link(self):
-        response = self.client.get("/", {"page": 20})
+        response = self.client.get("/listings/", {"page": 20})
         # Same line as the result count, which sits under the heading.
         self.assertRegex(
             response.content.decode(),
@@ -982,7 +982,7 @@ class PaginationBarTests(TestCase):
         self.assertNotContains(response, "Flagged listings")
 
     def test_page_past_the_end_is_still_404(self):
-        self.assertEqual(self.client.get("/", {"page": 42}).status_code, 404)
+        self.assertEqual(self.client.get("/listings/", {"page": 42}).status_code, 404)
 
 
 class PageSlotsTests(TestCase):
@@ -1020,13 +1020,13 @@ class PageSlotsTests(TestCase):
 class SmallPaginationBarTests(TestCase):
     def test_seven_pages_or_fewer_show_every_number_and_no_jump(self):
         _bulk_listings(130, "sm")
-        bar = _pagination_bar(self.client.get("/", {"page": 2}))
+        bar = _pagination_bar(self.client.get("/listings/", {"page": 2}))
         self.assertEqual(_page_items(bar), ["1", "2", "3", "4", "5", "6", "7"])
         self.assertNotIn('name="page"', bar)
 
     def test_single_page_renders_no_bar(self):
         _bulk_listings(5, "one")
-        response = self.client.get("/")
+        response = self.client.get("/listings/")
         self.assertIsNone(_pagination_bar(response))
         self.assertNotContains(response, "Page 1 of 1")
 
@@ -1046,7 +1046,7 @@ class FooterAndLegalPagesTests(TestCase):
     def test_every_page_shows_the_footer(self):
         _login_staff(self.client)
         listing = _make_listing()
-        for path in ("/", f"/listing/{listing.pk}/", "/offices/",
+        for path in ("/listings/", f"/listing/{listing.pk}/", "/offices/",
                      "/districts/", "/health/", "/terms/", "/privacy/"):
             with self.subTest(path=path):
                 html = self.client.get(path).content.decode()
@@ -1110,7 +1110,7 @@ class PageLanguageTests(TestCase):
     def test_every_page_declares_english_once_on_the_html_element(self):
         _login_staff(self.client)
         listing = _make_listing()
-        for path in ("/", f"/listing/{listing.pk}/", "/districts/",
+        for path in ("/listings/", f"/listing/{listing.pk}/", "/districts/",
                      "/offices/", "/health/", "/terms/", "/privacy/", "/no-such-page/"):
             with self.subTest(path=path):
                 html = self._html(path)
@@ -1123,20 +1123,20 @@ class PageLanguageTests(TestCase):
             anomaly_reason={"low_photos": {"triggered": True, "value": 1}},
         )
         self.assertRegex(
-            self._html("/"),
+            self._html("/listings/"),
             rf'<a href="/listing/{listing.pk}/"[^>]*lang="vi"[^>]*>Bán căn hộ Quận 7</a>',
         )
 
     def test_negotiable_price_is_vietnamese_on_card_and_detail(self):
         listing = _make_listing(price=None)
-        self.assertRegex(self._html("/"), r'<span[^>]*lang="vi"[^>]*>Thỏa thuận</span>')
+        self.assertRegex(self._html("/listings/"), r'<span[^>]*lang="vi"[^>]*>Thỏa thuận</span>')
         self.assertRegex(
             self._html(f"/listing/{listing.pk}/"), r'<p[^>]*lang="vi"[^>]*>Thỏa thuận</p>'
         )
 
     def test_priced_listing_price_is_not_marked(self):
         listing = _make_listing(price=8_000_000_000)
-        for path in ("/", f"/listing/{listing.pk}/"):
+        for path in ("/listings/", f"/listing/{listing.pk}/"):
             with self.subTest(path=path):
                 self.assertIn(("8 tỷ", "en"), _text_langs(self._html(path)))
 
