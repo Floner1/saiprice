@@ -7,9 +7,12 @@ risking an orphan " · " when it parses null.
 {% endcomment %}
 <article class="relative border-b border-line py-3.5 lg:grid lg:grid-cols-4 lg:gap-x-6">
   <h2 class="mb-0.5 text-lg font-normal lg:col-span-3 lg:row-start-1">
+    {# plain: the landing page walkthrough wraps the card in a <summary>, where a link would navigate instead of opening it. #}
+    {% if plain %}<span lang="vi">{{ listing.title }}</span>{% else %}
     {# after:inset-0 stretches the hit area over the whole row: it holds no other link. #}
     <a href="{% url 'listing-detail' listing.pk %}"
        class="after:absolute after:inset-0 hover:text-accent" lang="vi">{{ listing.title }}</a>
+    {% endif %}
   </h2>
   {# Amber is reserved for the one price-specific rule; the other three are data-quality signals. #}
   {% if listing.is_anomaly %}{% with r=listing.anomaly_reason %}

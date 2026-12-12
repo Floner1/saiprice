@@ -31,6 +31,10 @@ def _flagged(n, **overrides):
     return _listing(n, **{
         "price": Decimal(2 * TY),
         "predicted_price": Decimal(3 * TY),
+        "price_per_sqm": Decimal(40_000_000),
+        "area_sqm": Decimal("50"),
+        "bedrooms": 2,
+        "district": "Quận 7",
         "is_anomaly": True,
         "anomaly_reason": GAP,
         **overrides,
@@ -139,14 +143,14 @@ class ProofStripTests(TestCase):
     def test_empty_database_still_renders(self):
         response = self.client.get("/")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.context["hero_rows"], [])
+        self.assertIsNone(response.context["tour"])
         self.assertNotContains(response, 'href="/listing/')
         self.assertContains(response, "No listings have been collected yet.")
         self.assertContains(response, "Nothing to show here yet.")
 
 
-class RowPickTests(TestCase):
-    def test_only_shown_rows_with_both_prices_and_below_estimate_without_check_details(self):
+class TourPickTests(TestCase):
+    def test_only_a_shown_complete_below_estimate_row_without_check_details_is_picked(self):
         keep = _flagged(1)
         _flagged(2, anomaly_reason={**GAP, "implausible_data": {"triggered": True, "value": ["area_sqm"]}})
         also = _flagged(3, anomaly_reason={**GAP, "implausible_data": {"triggered": False, "value": []}})
@@ -156,22 +160,25 @@ class RowPickTests(TestCase):
         _flagged(7, is_active=False)
         _flagged(8, source_site="homedy", url="https://homedy.com/l8")
         _flagged(9, property_type="villa")
-        ctx = self.client.get("/").context
-        self.assertEqual([r.pk for r in ctx["product_rows"]], [also.pk, keep.pk])
+        _flagged(10, district="")
+        _flagged(11, bedrooms=None)
+        _flagged(12, area_sqm=None)
+        _flagged(13, price_per_sqm=None)
+        picked = {self.client.get("/").context["tour"].pk for _ in range(20)}
+        self.assertLessEqual(picked, {keep.pk, also.pk})
 
-    def test_product_view_takes_eight_and_the_example_is_the_first_of_them(self):
-        rows = [_flagged(n) for n in range(10)]
-        ctx = self.client.get("/").context
-        newest = [r.pk for r in reversed(rows)]
-        self.assertEqual([r.pk for r in ctx["product_rows"]], newest[:8])
-        self.assertEqual([r.pk for r in ctx["hero_rows"]], newest[:3])
-
-    def test_rows_render_with_the_listing_card(self):
+    def test_walkthrough_opens_from_a_card_with_no_link_and_names_every_row(self):
         row = _flagged(1)
         response = self.client.get("/")
+        html = response.content.decode()
         self.assertTemplateUsed(response, "listings/_listing_card.html")
-        self.assertRegex(response.content.decode(), rf'href="/listing/{row.pk}/"[^>]*lang="vi"')
-        self.assertContains(response, "Below estimate")
+        summary = re.search(r"<summary.*?</summary>", html, re.S).group()
+        self.assertIn(row.title, summary)
+        self.assertNotIn("<a ", summary)
+        self.assertEqual(html.count("<details class=\"group\">"), 1)
+        for label in ("Asking price", "Model estimate", "Below estimate", "Area", "District", "Source"):
+            self.assertIn(label, _text(html))
+        self.assertContains(response, f'href="/listing/{row.pk}/"')
 
 
 class OtherViewsTests(TestCase):

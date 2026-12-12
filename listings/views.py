@@ -156,20 +156,27 @@ class LandingView(TemplateView):
     def get_context_data(self, **kwargs):
         # The listings page's own queryset, so every count here matches it.
         shown = ListingListView.queryset.all()
-        examples = list(
+        # The walkthrough's notes name each field, so the pick needs all of them.
+        tour = (
             shown.filter(
                 property_type="apartment",
                 anomaly_reason__price_gap__triggered=True,
                 price__isnull=False,
                 predicted_price__isnull=False,
+                price_per_sqm__isnull=False,
+                area_sqm__isnull=False,
+                bedrooms__isnull=False,
             )
+            .exclude(district__isnull=True)
+            .exclude(district="")
             # Not exclude(...triggered=True): NOT on a missing key is NULL in
             # SQL, so that would also drop every row the rule never ran on.
             .filter(
                 ~Q(anomaly_reason__has_key="implausible_data")
                 | Q(anomaly_reason__implausible_data__triggered=False)
             )
-            .order_by(*ListingListView.ordering)[:8]
+            .order_by("?")
+            .first()
         )
         return {
             **super().get_context_data(**kwargs),
@@ -184,8 +191,7 @@ class LandingView(TemplateView):
             "estimate_count": shown.filter(predicted_price__isnull=False).count(),
             "price_change_count": shown.annotate(n=Count("pricehistory")).filter(n__gt=1).count(),
             "new_count": shown.filter(scraped_at__gte=timezone.now() - timedelta(days=7)).count(),
-            "hero_rows": examples[:3],
-            "product_rows": examples,
+            "tour": tour,
             "district_view": district_dashboard(),
             "office_view": office_dashboard(),
         }

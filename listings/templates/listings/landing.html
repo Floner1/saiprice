@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load static %}
+{% load static listing_extras %}
 {% block title %}SaiPrice · Ho Chi Minh City asking prices and model estimates{% endblock %}
 {% block description %}SaiPrice puts the asking price of a Ho Chi Minh City apartment next to a model estimate, so you can see what deserves a closer look.{% endblock %}
 
@@ -39,15 +39,60 @@
 {% with districts=district_view.districts|slice:":5" %}
 <section id="product" class="mt-16">
   <h2 class="mb-6 border-b-2 border-ink pb-3 text-xl">What the pages show</h2>
-  {% if not product_rows and not districts and not office_view.priced %}
+  {% if not tour and not districts and not office_view.priced %}
   <p class="text-base text-muted">Nothing to show here yet. The residential, district and office pages fill in as listings are collected.</p>
   {% endif %}
 
-  {% if product_rows %}
+  {% if tour %}
   <div class="mb-12">
     <h3 class="text-lg">Residential listings</h3>
-    <p class="mb-2 text-base text-muted">{{ product_rows|length }} listing{{ product_rows|pluralize }} marked Below estimate, as the listings page shows them. Asking prices from alonhadat.com.vn, last updated {{ updated }}.</p>
-    {% for listing in product_rows %}{% include "listings/_listing_card.html" %}{% endfor %}
+    <p class="mb-2 text-base text-muted">One listing marked Below estimate, picked at random on each visit, as the listings page shows it. Asking prices from alonhadat.com.vn, last updated {{ updated }}.</p>
+    <details class="group">
+      <summary class="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+        {% include "listings/_listing_card.html" with listing=tour plain=True %}
+        <span class="flex items-center gap-2 py-3 text-base font-medium text-accent">
+          <span class="group-open:hidden">Open this listing to see how to read it</span><span class="hidden group-open:inline">Close</span>
+          <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="h-5 w-5 shrink-0 transition-transform group-open:rotate-180 motion-reduce:transition-none"><path d="M4 6l4 4 4-4"/></svg>
+        </span>
+      </summary>
+      <div class="space-y-8 pt-4">
+        <div class="lg:grid lg:grid-cols-2 lg:items-center lg:gap-12">
+          <div>
+            <p class="text-base text-muted">Asking price</p>
+            <p class="text-2xl font-semibold">{{ tour.price_display }}</p>
+          </div>
+          {% include "listings/_tour_note.html" with text="The price the seller or agent asks, copied from the source site. It is not a sale price. SaiPrice has no sale prices." %}
+        </div>
+        <div class="lg:grid lg:grid-cols-2 lg:items-center lg:gap-12">
+          <div>
+            <p class="text-base text-muted">Model estimate</p>
+            <p class="text-xl font-semibold">{{ tour.predicted_price_display }}</p>
+          </div>
+          {% include "listings/_tour_note.html" with text="What the model expects similar listings to ask. It is an estimate, not a price anyone has paid, and it never sees what a property sold for." %}
+        </div>
+        <div class="lg:grid lg:grid-cols-2 lg:items-center lg:gap-12">
+          <p class="flex justify-between border-b border-line py-3 text-lg"><span class="font-semibold text-price-text">{{ "price_gap"|rule_label }}</span><span>Triggered</span></p>
+          {% include "listings/_tour_note.html" with text="A flag. The gap between the estimate and the asking price is among the widest in the latest scoring run. It marks a listing worth a closer look, not a bargain. It can be a typo or missing details." %}
+        </div>
+        <div class="lg:grid lg:grid-cols-2 lg:items-center lg:gap-12">
+          <dl class="text-lg">
+            <div class="flex justify-between border-b border-line py-3"><dt class="text-muted">Area</dt><dd>{{ tour.area_sqm|floatformat }} m²</dd></div>
+            <div class="flex justify-between border-b border-line py-3"><dt class="text-muted">Price / m²</dt><dd>{{ tour.price_per_sqm_display }}</dd></div>
+            <div class="flex justify-between border-b border-line py-3"><dt class="text-muted">Bedrooms</dt><dd>{{ tour.bedrooms }}</dd></div>
+            <div class="flex justify-between border-b border-line py-3"><dt class="text-muted">District</dt><dd>{{ tour.district }}</dd></div>
+          </dl>
+          {% include "listings/_tour_note.html" with text="The model reads the area, the district and the days since posting. Bedrooms and price per m² are shown for context." %}
+        </div>
+        <div class="lg:grid lg:grid-cols-2 lg:items-center lg:gap-12">
+          <dl class="text-lg">
+            {% with days=tour.days_on_market %}{% if days is not None %}<div class="flex justify-between border-b border-line py-3"><dt class="text-muted">Days since posted</dt><dd>{{ days }}</dd></div>{% endif %}{% endwith %}
+            <div class="flex justify-between border-b border-line py-3"><dt class="text-muted">Source</dt><dd><a class="text-accent" href="{{ tour.url }}" rel="nofollow noopener">{{ tour.source_site }} ↗</a></dd></div>
+          </dl>
+          {% include "listings/_tour_note.html" with text="The source can reset the posted date when an agent refreshes a listing, so this can understate how long it has been up. The link opens the original page." %}
+        </div>
+        <p class="text-base"><a class="text-accent" href="{% url 'listing-detail' tour.pk %}">See the full listing page &rarr;</a></p>
+      </div>
+    </details>
   </div>
   {% endif %}
 
@@ -104,13 +149,13 @@
       <p>It reads the floor area, the days since the listing was posted, and the median asking price of the training listings in its district.</p>
       <p>It is a random forest. A linear regression was trained on the same listings, and the random forest had the smaller error on listings held back from training.</p>
     </div>
-    {% if hero_rows %}{% with example=hero_rows.0 %}
+    {% if tour %}{% with example=tour %}
     <dl class="mt-6 text-lg">
       <div class="flex justify-between gap-6 border-b border-line py-3"><dt class="text-muted">Listing</dt><dd class="text-right"><a href="{% url 'listing-detail' example.pk %}" class="text-accent" lang="vi">{{ example.title|truncatewords:8 }}</a></dd></div>
       <div class="flex justify-between gap-6 border-b border-line py-3"><dt class="text-muted">Asking price</dt><dd class="font-semibold">{{ example.price_display }}</dd></div>
       <div class="flex justify-between gap-6 border-b border-line py-3"><dt class="text-muted">Model estimate</dt><dd class="font-semibold">{{ example.predicted_price_display }}</dd></div>
     </dl>
-    <p class="mt-2 text-base text-muted">The first listing above, last updated {{ updated }}. The estimate is based on what similar listings ask, so it says nothing about what the property would sell for.</p>
+    <p class="mt-2 text-base text-muted">The listing in the walkthrough above, last updated {{ updated }}. The estimate is based on what similar listings ask, so it says nothing about what the property would sell for.</p>
     {% endwith %}{% endif %}
   </div>
   <div class="mt-10 lg:mt-0">
