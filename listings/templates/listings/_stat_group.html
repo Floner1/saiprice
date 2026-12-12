@@ -1,0 +1,9 @@
+<ul class="flex shrink-0 items-baseline gap-x-20 pr-20 motion-reduce:pr-0 motion-reduce:flex-wrap motion-reduce:justify-center motion-reduce:gap-y-2{% if hidden %} motion-reduce:hidden{% endif %}"{% if hidden %} aria-hidden="true"{% endif %}>
+  <li class="whitespace-nowrap"><span class="text-5xl font-semibold">{{ listing_count|floatformat:"0g" }}</span> listings</li>
+  <li class="whitespace-nowrap"><span class="text-5xl font-semibold">{{ district_count|floatformat:"0g" }}</span> districts</li>
+  <li class="whitespace-nowrap"><span class="text-5xl font-semibold">{{ below_estimate_count|floatformat:"0g" }}</span> listings marked Below estimate</li>
+  <li class="whitespace-nowrap"><span class="text-5xl font-semibold">{{ estimate_count|floatformat:"0g" }}</span> listings with a model estimate</li>
+  <li class="whitespace-nowrap"><span class="text-5xl font-semibold">{{ price_change_count|floatformat:"0g" }}</span> listings with a price change</li>
+  <li class="whitespace-nowrap"><span class="text-5xl font-semibold">{{ new_count|floatformat:"0g" }}</span> new listings this week</li>
+  <li class="whitespace-nowrap">Last updated <span class="text-5xl font-semibold">{{ updated }}</span></li>
+</ul>

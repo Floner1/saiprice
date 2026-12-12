@@ -1,6 +1,6 @@
 {% load static tailwind_cli %}
 <!doctype html>
-<html lang="en">
+<html lang="en" class="scroll-smooth motion-reduce:scroll-auto">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -28,6 +28,12 @@ function groupVnd(el) {
 }
 addEventListener("input", (e) => { if (e.target.matches("[data-vnd]")) groupVnd(e.target); });
 addEventListener("DOMContentLoaded", () => document.querySelectorAll("[data-vnd]").forEach(groupVnd));
+addEventListener("click", (e) => {
+  const a = e.target.closest("a[data-scroll]");
+  if (!a) return;
+  e.preventDefault();
+  document.querySelector(a.hash).scrollIntoView();
+});
 </script>
 </head>
 <body class="flex min-h-screen flex-col bg-paper text-ink font-sans tabular-nums">
@@ -44,6 +50,7 @@ addEventListener("DOMContentLoaded", () => document.querySelectorAll("[data-vnd]
   </div>
 </nav>
 {% endwith %}
+{% block hero %}{% endblock %}
 <main class="mx-auto w-full max-w-2xl flex-1 px-4 pt-8 pb-12 lg:max-w-none lg:px-8">
 {% block content %}{% endblock %}
 </main>

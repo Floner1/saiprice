@@ -1,11 +1,13 @@
 import re
+from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
 from django.contrib.auth.mixins import UserPassesTestMixin
-from django.db.models import Max, Q
+from django.db.models import Count, Max, Q
 from django.shortcuts import redirect
 from django.urls import reverse
+from django.utils import timezone
 from django.views.generic import DetailView, ListView, TemplateView
 
 from listings.analytics import accuracy_trend, bar_max, recent_runs, scrapes_per_day
@@ -178,8 +180,12 @@ class LandingView(TemplateView):
             .distinct()
             .count(),
             "last_updated": shown.aggregate(at=Max("last_seen_at"))["at"],
+            "below_estimate_count": shown.filter(anomaly_reason__price_gap__triggered=True).count(),
+            "estimate_count": shown.filter(predicted_price__isnull=False).count(),
+            "price_change_count": shown.annotate(n=Count("pricehistory")).filter(n__gt=1).count(),
+            "new_count": shown.filter(scraped_at__gte=timezone.now() - timedelta(days=7)).count(),
             "hero_rows": examples[:3],
-            "product_rows": examples[3:],
+            "product_rows": examples,
             "district_view": district_dashboard(),
             "office_view": office_dashboard(),
         }

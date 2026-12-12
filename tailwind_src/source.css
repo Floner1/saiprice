@@ -39,6 +39,10 @@
   --radius-sp-sm: 6px;
   --radius-sp-md: 10px;
   --radius-sp-lg: 16px;
+  --animate-marquee: marquee 60s linear infinite;
+  @keyframes marquee {
+    to { transform: translateX(-25%); }
+  }
 }
 
 /* One rule each instead of a class on every heading and every focusable element,

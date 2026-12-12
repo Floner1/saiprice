@@ -1,37 +1,36 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}SaiPrice · Ho Chi Minh City asking prices and model estimates{% endblock %}
 {% block description %}SaiPrice puts the asking price of a Ho Chi Minh City apartment next to a model estimate, so you can see what deserves a closer look.{% endblock %}
 
+{% block hero %}
+<section id="hero" class="relative overflow-hidden bg-ink text-card">
+  <div class="relative mx-auto max-w-2xl px-4 pt-12 lg:max-w-none lg:px-8 lg:py-24">
+    <div class="lg:w-1/2">
+      <h1 class="text-4xl text-balance sm:text-5xl lg:text-6xl">Ho Chi Minh City property prices deserve a clearer picture.</h1>
+      <p class="mt-5 max-w-prose text-xl text-line lg:text-2xl">SaiPrice puts the asking price of a Ho Chi Minh City apartment next to a model estimate, so you can see what deserves a closer look.</p>
+      <p class="mt-8 flex flex-wrap items-center gap-x-8 gap-y-2">
+        <a href="{% url 'listing-list' %}" class="inline-flex rounded-sp-sm bg-card px-6 py-4 text-lg font-medium text-ink transition-colors duration-300 hover:bg-line focus-visible:outline-card motion-reduce:transition-none">Explore SaiPrice</a>
+        <a href="#how-it-works" data-scroll class="relative py-4 text-lg font-medium after:absolute after:bottom-2 after:left-0 after:h-0.5 after:w-full after:will-change-transform after:origin-left after:bg-current after:transition-transform after:duration-500 after:ease-out motion-reduce:after:transition-none after:scale-x-0 hover:after:scale-x-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-card">How it works</a>
+      </p>
+    </div>
+  </div>
+  <img src="{% static 'brand/landing-skyline.webp' %}" alt="The Ho Chi Minh City skyline across the Saigon River at night" width="2400" height="1600" class="mt-12 h-64 w-full object-cover object-[50%_55%] lg:absolute lg:inset-y-0 lg:right-0 lg:mt-0 lg:h-full lg:w-1/2 lg:mask-l-from-50%">
+</section>
+{% endblock %}
+
 {% block content %}
 {% with link="relative py-4 font-medium after:absolute after:bottom-2 after:left-0 after:h-0.5 after:w-full after:will-change-transform after:origin-left after:bg-current after:transition-transform after:duration-500 after:ease-out motion-reduce:after:transition-none after:scale-x-0 hover:after:scale-x-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" updated=last_updated|date:"d/m/Y" %}
-<div class="lg:mx-auto lg:max-w-6xl">
 
-<section id="hero" class="lg:grid lg:grid-cols-2 lg:gap-16">
-  <div class="lg:pt-4">
-    <h1 class="text-3xl text-balance sm:text-4xl lg:text-5xl">Ho Chi Minh City property prices deserve a clearer picture.</h1>
-    <p class="mt-4 max-w-prose text-lg text-muted">SaiPrice puts the asking price of a Ho Chi Minh City apartment next to a model estimate, so you can see what deserves a closer look.</p>
-    <p class="mt-6 flex flex-wrap items-center gap-x-8 gap-y-2">
-      {# The span carries the shared underline, so it runs under the words, not across the button's padding. #}
-      <a href="{% url 'listing-list' %}" class="inline-flex rounded-sp-sm bg-accent px-5 text-card"><span class="{{ link }}">Explore SaiPrice</span></a>
-      <a href="#how-it-works" class="{{ link }} text-accent">How it works</a>
-    </p>
-  </div>
-  {% if hero_rows %}
-  <div class="mt-10 lg:mt-0">
-    <p class="border-b-2 border-ink pb-3 text-base text-muted">Listings marked Below estimate. Asking prices from alonhadat.com.vn, last updated {{ updated }}.</p>
-    {% for listing in hero_rows %}{% include "listings/_listing_card.html" %}{% endfor %}
-  </div>
-  {% endif %}
-</section>
 
-<section id="proof" aria-label="What the listings page holds" class="mt-12 border-y border-line py-6">
+<section id="proof" aria-label="What the listings page holds" class="mt-12 py-6 text-center">
   {% if listing_count %}
-  <p class="flex flex-wrap gap-x-10 gap-y-2 text-lg">
-    <span><span class="text-3xl font-semibold">{{ listing_count|floatformat:"0g" }}</span> listings</span>
-    <span><span class="text-3xl font-semibold">{{ district_count|floatformat:"0g" }}</span> districts</span>
-    <span>Last updated <span class="text-3xl font-semibold">{{ updated }}</span></span>
-  </p>
-  <p class="mt-2 text-base text-muted">These are the active alonhadat.com.vn listings that the listings page shows.</p>
+  {# Four copies, shifted left by one copy's width: the loop is seamless and stays full on screens up to about 4x one copy's width. #}
+  <div class="overflow-hidden text-2xl mask-x-from-90% motion-reduce:overflow-visible motion-reduce:mask-none">
+    <div class="flex w-max animate-marquee motion-reduce:w-auto motion-reduce:animate-none motion-reduce:justify-center">
+      {% for copy in "wxyz" %}{% include "listings/_stat_group.html" with hidden=forloop.counter0 %}{% endfor %}
+    </div>
+  </div>
   {% else %}
   <p class="text-lg text-muted">No listings have been collected yet.</p>
   {% endif %}
@@ -47,7 +46,7 @@
   {% if product_rows %}
   <div class="mb-12">
     <h3 class="text-lg">Residential listings</h3>
-    <p class="mb-2 text-base text-muted">{{ product_rows|length }} more listing{{ product_rows|pluralize }} marked Below estimate, as the listings page shows them. Asking prices from alonhadat.com.vn, last updated {{ updated }}.</p>
+    <p class="mb-2 text-base text-muted">{{ product_rows|length }} listing{{ product_rows|pluralize }} marked Below estimate, as the listings page shows them. Asking prices from alonhadat.com.vn, last updated {{ updated }}.</p>
     {% for listing in product_rows %}{% include "listings/_listing_card.html" %}{% endfor %}
   </div>
   {% endif %}
@@ -141,13 +140,12 @@
       <p>The code is public on <a href="https://github.com/Floner1/saiprice" class="{{ link }} text-accent">GitHub</a>.</p>
     </div>
     <dl class="mt-6 text-base lg:mt-0">
-      <div class="flex justify-between gap-6 border-b border-line py-3"><dt class="text-muted">Listings and flags</dt><dd class="text-right">alonhadat.com.vn</dd></div>
-      <div class="flex justify-between gap-6 border-b border-line py-3"><dt class="text-muted">District medians</dt><dd class="text-right">alonhadat.com.vn and homedy.com</dd></div>
-      <div class="flex justify-between gap-6 border-b border-line py-3"><dt class="text-muted">Office rents</dt><dd class="text-right">maisonoffice.vn</dd></div>
+      <div class="flex justify-between gap-6 border-b border-line py-3"><dt class="text-muted">Listings and flags</dt><dd class="text-right"><a href="https://alonhadat.com.vn/" class="text-accent transition-colors duration-300 hover:text-ink motion-reduce:transition-none" target="_blank" rel="noopener noreferrer">alonhadat.com.vn</a></dd></div>
+      <div class="flex justify-between gap-6 border-b border-line py-3"><dt class="text-muted">District medians</dt><dd class="text-right"><a href="https://alonhadat.com.vn/" class="text-accent transition-colors duration-300 hover:text-ink motion-reduce:transition-none" target="_blank" rel="noopener noreferrer">alonhadat.com.vn</a> and <a href="https://homedy.com/" class="text-accent transition-colors duration-300 hover:text-ink motion-reduce:transition-none" target="_blank" rel="noopener noreferrer">homedy.com</a></dd></div>
+      <div class="flex justify-between gap-6 border-b border-line py-3"><dt class="text-muted">Office rents</dt><dd class="text-right"><a href="https://maisonoffice.vn/" class="text-accent transition-colors duration-300 hover:text-ink motion-reduce:transition-none" target="_blank" rel="noopener noreferrer">maisonoffice.vn</a></dd></div>
     </dl>
   </div>
 </section>
 
-</div>
 {% endwith %}
 {% endblock %}

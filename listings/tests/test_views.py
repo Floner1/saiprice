@@ -1114,7 +1114,7 @@ class PageLanguageTests(TestCase):
                      "/offices/", "/health/", "/terms/", "/privacy/", "/no-such-page/"):
             with self.subTest(path=path):
                 html = self._html(path)
-                self.assertIn('<html lang="en">', html)
+                self.assertIn('<html lang="en" class="scroll-smooth', html)
                 self.assertEqual(html.count('lang="en"'), 1)
 
     def test_card_title_is_vietnamese_on_the_list(self):

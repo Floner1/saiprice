@@ -157,17 +157,16 @@ class RowPickTests(TestCase):
         _flagged(8, source_site="homedy", url="https://homedy.com/l8")
         _flagged(9, property_type="villa")
         ctx = self.client.get("/").context
-        picked = ctx["hero_rows"] + ctx["product_rows"]
-        self.assertEqual([r.pk for r in picked], [also.pk, keep.pk])
+        self.assertEqual([r.pk for r in ctx["product_rows"]], [also.pk, keep.pk])
 
-    def test_hero_takes_three_and_product_view_the_next_five(self):
+    def test_product_view_takes_eight_and_the_example_is_the_first_of_them(self):
         rows = [_flagged(n) for n in range(10)]
         ctx = self.client.get("/").context
         newest = [r.pk for r in reversed(rows)]
+        self.assertEqual([r.pk for r in ctx["product_rows"]], newest[:8])
         self.assertEqual([r.pk for r in ctx["hero_rows"]], newest[:3])
-        self.assertEqual([r.pk for r in ctx["product_rows"]], newest[3:8])
 
-    def test_hero_rows_render_with_the_listing_card(self):
+    def test_rows_render_with_the_listing_card(self):
         row = _flagged(1)
         response = self.client.get("/")
         self.assertTemplateUsed(response, "listings/_listing_card.html")
