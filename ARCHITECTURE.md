@@ -197,9 +197,9 @@ Each run writes a `ScoringRun` with the in-sample median absolute percentage err
 
 The model estimates an expected asking price from other listings' asking prices.
 
-- **Features:** `area_sqm`, `listing_age` (days since posting), `district_median_price`, and one-hot `property_type`. The shipped fit has no `property_type` column, because its training split held only apartments. `_design` drops the first dummy column, so a train split with one type keeps none. The cleaned set's only house landed in the test split.
+- **Features:** `area_sqm`, `listing_age` (days since posting), `district_median_price`, and one-hot `property_type`. `_design` drops the first dummy column, `apartment`, so the shipped fit has one `property_type_villa` column. A house gets all-zero dummies, which is the apartment encoding, because the cleaned set holds no house.
 - **Target:** `log(price)`. Raw VND is heavily right-skewed (4.675 measured) and log brings it to 0.836. Predictions are back-transformed with `exp`, so each value is a conditional median.
-- **Candidates:** linear regression (scaled) and a random forest on one shared split. The lower held-out RMSE ships.
+- **Candidates:** linear regression (scaled) and a random forest on one shared split. The lower held-out median absolute percentage error ships. RMSE and log R2 are printed beside it.
 - **No leakage:** the split is grouped on `(price, area, district)`, so rows sharing all three always land on the same side. District medians are fitted on the training split only, then applied to both splits. A district with fewer than 10 training rows falls back to the training-wide median.
 - **Cleaning** (`ml/dataset.py`, read-only): alonhadat rows only (`PUBLIC_SOURCES`), sale listings only, drop missing or non-positive price and area, drop rows with no district or no `posted_date`, drop whole buildings by the area and bedroom caps, drop exact reposts by `(title, price, area)`, then twins by `(price, area, district)`, keeping the lowest id, and drop rows priced above 3.5 times their district's 90th-percentile price per m². The percentile is the anchor, not the median, because Quận 1 has a real luxury tier that a median rule would mistake for a typo.
 - **Delivery:** `train_model` is manual. The winning model is pickled to `listings/ml/model.pkl` and committed. A deploy loads that file and does not retrain. `train()` stores no metrics, so the retrain commit message is the record of held-out accuracy.
@@ -256,7 +256,7 @@ Current figures for each of these are in the README's [Limits](README.md#limits)
 - **Asking prices only.** Neither the model nor the district medians see what a property sold for.
 - **Stale `is_active`.** Any `srp_` code blocks the sweep, and alonhadat runs keep logging one, so `is_active` overstates what is still listed. `/districts/` works around it with the 30-day window. The list pages do not.
 - **Partial crawls.** Search pages give up on 429s and network errors, which ends a root early. A root that fails on its first page adds nothing to that run. README Limits names which roots.
-- **House and villa prices.** The shipped model has no `property_type` column, so it prices a house or villa as an apartment of the same size in the same district.
+- **House and villa prices.** The cleaned set holds no house, so the model prices a house as an apartment of the same size in the same district. It has a villa input, but villa estimates rest on few listings.
 - **Listing age.** `listing_age` saturates past the oldest training row.
 - **homedy.** Posted dates are approximate, rows never delist, and there are no photos or agents.
 - **Dead pages.** alonhadat can serve a dead LDP as a 200 with a placeholder shell. The parser detects it by title (`ldp_soft_gone`). A permanently dead page stays retry-eligible and spends LDP budget every run.

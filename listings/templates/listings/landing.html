@@ -82,7 +82,7 @@
             <div class="flex justify-between border-b border-line py-3"><dt class="text-muted">Bedrooms</dt><dd>{{ tour.bedrooms }}</dd></div>
             <div class="flex justify-between border-b border-line py-3"><dt class="text-muted">District</dt><dd>{{ tour.district }}</dd></div>
           </dl>
-          {% include "listings/_tour_note.html" with text="The model reads the area, the district and the days since posting. Bedrooms and price per m² are shown for context." %}
+          {% include "listings/_tour_note.html" with text="The model reads the area, the property type, the district and the days since posting. Bedrooms and price per m² are shown for context." %}
         </div>
         <div class="lg:grid lg:grid-cols-2 lg:items-center lg:gap-12">
           <dl class="text-lg">
@@ -147,7 +147,7 @@
     <h2 class="mb-6 border-b-2 border-ink pb-3 text-xl">How the estimate works</h2>
     <div class="max-w-prose space-y-3 text-base">
       <p>The model estimates a typical asking price from other listings' asking prices. It never sees what a property sold for.</p>
-      <p>It reads the floor area, the days since the listing was posted, and the median asking price of the training listings in its district.</p>
+      <p>It reads the floor area, the property type, the days since the listing was posted, and the median asking price of the training listings in its district.</p>
       <p>It is a random forest. A linear regression was trained on the same listings, and the random forest had the smaller error on listings held back from training.</p>
     </div>
     {% if tour %}{% with example=tour %}
@@ -162,10 +162,10 @@
   <div class="mt-10 lg:mt-0">
     <h3 class="mb-3 text-lg">Where it is weak</h3>
     <ul class="max-w-prose text-base">
-      <li class="border-b border-line py-2">It was trained on apartments, so it prices a villa as an apartment of the same size in the same district.</li>
+      <li class="border-b border-line py-2">Its villa estimates rest on few listings, and it prices a house as an apartment of the same size in the same district.</li>
       <li class="border-b border-line py-2">The source appears to reset the posted date when an agent refreshes a listing, so the age the model reads can be too short.</li>
       <li class="border-b border-line py-2">Rentals, very large units and whole buildings get no estimate.</li>
-      <li class="border-b border-line py-2">On 409 test listings, half of the estimates were within 24.4% of the asking price and half were further off (figures as of 16 November 2026). This measures distance from asking prices. It does not measure property value.</li>
+      <li class="border-b border-line py-2">Across 20 test splits, its median error averaged 22.0%, against 23.8% for the district's median price per m² times the floor area (figures as of 19 December 2026). This measures distance from asking prices. It does not measure property value.</li>
     </ul>
     <h3 class="mt-8 mb-3 text-lg">What a flag means</h3>
     <div class="max-w-prose space-y-3 text-base">
