@@ -1,12 +1,22 @@
 # SaiPrice
 
-A pricing-transparency pipeline for the Ho Chi Minh City residential property market. It scrapes public listings, stores them in Postgres, tracks price changes over time, estimates an expected asking price for each listing with a random forest model trained on other listings' asking prices, and serves the results through a Django REST API and a server-rendered dashboard.
+A pricing-transparency pipeline for the Ho Chi Minh City residential property market. It scrapes public listings, stores them in Postgres, tracks price changes over time, estimates a typical asking price for each listing with a random forest model trained on other listings' asking prices, and serves the results through a Django REST API and a server-rendered dashboard.
 
-Live demo: https://saiprice.onrender.com (free hosting, so the first visit after idle can take up to a minute to load)
+Live site: https://saiprice.onrender.com (free hosting, so the site sleeps when idle and the first visit after a quiet spell can take up to a minute to load)
 
 It only ever sees what's publicly listed. This isn't a lead-generation tool and doesn't surface off-market inventory.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for how the pipeline, model and web app fit together.
+
+## What the site shows
+
+- `/` landing page with a short walkthrough
+- `/listings/` filterable listings, with a detail page for each
+- `/districts/` median asking price per m² by district
+- `/offices/` asking office rents by grade and district, from maisonoffice.vn
+- `/health/` scraper and scoring run history
+- `/terms/` and `/privacy/`
+- `/api/listings/` the public REST API
 
 ## Status
 
@@ -14,10 +24,10 @@ In development. Build started July 2026.
 
 | Stage | Status |
 |---|---|
-| Scraper (alonhadat.com.vn, primary) | Runs on a local schedule. Searches apartments, houses and villas for sale. Recent runs are partial, see Limits. |
+| Scraper (alonhadat.com.vn, primary) | Runs on a local schedule. Searches apartments, houses and villas for sale. The house search has never returned a listing. Crawls are often partial, see Limits. |
 | Scraper (homedy.com, secondary) | Runs on the same schedule, first 10 search pages of apartments for sale. Feeds the district medians on `/districts/`. Hidden from the listing pages and the API. Never delists. |
 | Scraper (batdongsan.com.vn) | Manual fallback only, Cloudflare blocks automation |
-| Scraper (maisonoffice.vn, offices) | `scrape_offices`, run by hand, not in the daily script. Feeds `/offices/`. |
+| Scraper (maisonoffice.vn, offices) | `scrape_offices`. Feeds `/offices/`. |
 | Database (Postgres) | Live: `Listing`, `Agent`, `PriceHistory`, `ScrapeRun`, `ScoringRun`, `DistrictSnapshot`, `OfficeBuilding`, `OfficeRentHistory` |
 | Django backend + API | `GET /api/listings/` and `GET /api/listings/<id>/` live, alonhadat listings only |
 | Frontend dashboard | Listing list with filters (district, property type, price, search), detail page, `/districts/`, `/offices/` and `/health/` live (Tailwind, paginated) |
@@ -27,21 +37,33 @@ In development. Build started July 2026.
 
 ## Limits
 
-Figures as of 16/11/2026.
-
 - Every price is an asking price from a public listing, not a sale price. The schema has no sale price.
-- The delist sweep last fired on 28/09/2026. It skips any run that logs an `srp_` code, and every recent alonhadat run has. So `is_active` is stale: 172 of 1,950 active alonhadat listings were last seen more than 30 days ago.
-- alonhadat crawls are partial. Since 19/10/2026, 6 of 26 runs saw 0 listings and the others saw between 60 and 819. The last three saw 377, 799 and 800. Each search root that stops early logs `srp_fetch_gave_up`: three failed tries at one search page, each a timeout, a connection or SSL error, a 5xx or a 429.
-- The house search root failed on its first page in all 26 alonhadat runs since it was added on 19/10/2026: 18 times with a 429, 7 with an SSL error and once with a connection error. Each reason is from the last of three tries. No house search page has ever been parsed. The villa root got past page 1 in only 2 of the 26 runs, on 03/11 and 10/11, and all 75 villas were first scraped on those two days. Active alonhadat rows: 1,875 apartments, 75 villas, 0 houses.
+- The estimate is a typical asking price for a listing's size and district, built from other listings' asking prices. It is not a valuation. It has no signal for condition, alley access, legal status, floor or view.
+- The price model was trained on 1,636 apartments and tested on 409 listings. On that one test split, half of the estimates were within 24.4% of the asking price and half were further off. That measures distance from asking prices. It does not measure property value.
+- The cleaned set's only house fell in the test split, so the model has no property type input. It prices a house or villa as an apartment of the same size in the same district.
+- alonhadat covers apartments and villas. The house search has never returned a listing.
+- alonhadat crawls are often partial. A search page that fails three tries (a timeout, a connection or SSL error, a 5xx or a 429) ends that search for the run.
+- The delist sweep skips any run where a search page failed. So `is_active` can be stale, and some listings shown as active may have been taken down.
+- homedy.com is scraped for apartments for sale only, first 10 search pages. Those rows feed the `/districts/` medians. They never appear on the listing pages or the API, and they never delist.
+- Listings are matched on source and id only, so the same flat posted twice appears as separate rows. The `/districts/` medians count rows with the same price, area and district once.
+- homedy posted dates are approximate. They come from text like "2 ngày trước" (2 days ago), so a "2 tuần trước" listing is dated 14 days back.
 - `/districts/` medians cover apartments for sale seen in the last 30 days. Apartments under 10 triệu per m² are left out as likely rents or mistyped prices. A day the crawl is blocked still gets a snapshot, built from rows seen in the previous 30 days, so it repeats earlier figures. The first snapshot is dated 14/11/2026.
-- homedy posted dates are approximate. They come from text like "2 ngày trước" (2 days ago), so a "2 tuần trước" listing is dated 14 days back. homedy rows never delist and never appear on the listing pages or the API.
-- The price model was fit on 1,636 apartments. The cleaned set's only house fell in the 409-row test split, so the model has no property type input. It prices a house or villa as an apartment of the same size in the same district. Its held-out median error is 24.4% on those 409 test rows.
 
 ## How it works
 
 - `scrape_listings` crawls one source per run and upserts each listing on `(source_site, source_id)`. A price change writes a `PriceHistory` row.
 - `score_listings` predicts an asking price for alonhadat sale listings and runs five anomaly rules. `snapshot_districts` stores the day's district medians.
 - [ARCHITECTURE.md](ARCHITECTURE.md) covers the crawl, upsert, delisting, scoring and model in detail.
+
+## Anomaly rules
+
+`score_listings` runs five rules on active listings. A flag means "worth a second look", not "wrong".
+
+- `price_gap`: the asking price is among the 5% furthest below the estimate in that scoring run.
+- `price_premium`: the asking price is among the 5% furthest above the estimate.
+- `low_photos`: fewer than 3 photos.
+- `stale_listing`: more than 30 days since the listing was posted or refreshed.
+- `implausible_data`: area over 500 m² or more than 10 bedrooms, usually a whole building or a typo.
 
 ## API
 
@@ -58,7 +80,7 @@ Orderable by any field, `?ordering=price` or `?ordering=-price`, plus `?sort_by=
 Anomaly fields, populated by `score_listings`:
 
 - `is_anomaly` (boolean): true when any anomaly rule flagged the listing. Filterable: `GET /api/listings/?is_anomaly=true`.
-- `anomaly_reason` (dict or null): one key per rule that ran in the last scoring pass, each mapping to `{"triggered": bool, "value": ...}`. Four rules run: `price_gap` (the listing sits in the top 5% of `(predicted_price - price) / price` for that run, recomputed each run rather than a fixed cutoff), `price_premium` (the bottom 5% of that ratio, asking well above the estimate), `low_photos` (fewer than 3 photos), `stale_listing` (more than 30 days since posted) and `implausible_data` (area over 500 m² or more than 10 bedrooms, with `value` listing the fields that tripped, such as `["area_sqm"]`). A rule that couldn't run on a listing is absent from the dict, not written as `triggered: false`. `price_gap` needs both prices set and at least 20 comparable listings in the run. `low_photos` needs a parsed gallery. `stale_listing` needs a computable days on market. `implausible_data` needs an area or a bedroom count. Null on listings not yet scored. Read-only, not filterable.
+- `anomaly_reason` (dict or null): one key per rule that ran in the last scoring pass, each mapping to `{"triggered": bool, "value": ...}`. Five rules run: `price_gap` (the listing sits in the top 5% of `(predicted_price - price) / price` for that run, recomputed each run rather than a fixed cutoff), `price_premium` (the bottom 5% of that ratio, asking well above the estimate), `low_photos` (fewer than 3 photos), `stale_listing` (more than 30 days since posted) and `implausible_data` (area over 500 m² or more than 10 bedrooms, with `value` listing the fields that tripped, such as `["area_sqm"]`). A rule that couldn't run on a listing is absent from the dict, not written as `triggered: false`. `price_gap` needs both prices set and at least 20 comparable listings in the run. `low_photos` needs a parsed gallery. `stale_listing` needs a computable days on market. `implausible_data` needs an area or a bedroom count. Null on listings not yet scored. Read-only, not filterable.
 
 A flagged listing:
 
@@ -68,6 +90,7 @@ A flagged listing:
   "is_anomaly": true,
   "anomaly_reason": {
     "price_gap": {"triggered": false, "value": -0.1375},
+    "price_premium": {"triggered": false, "value": 0.1594},
     "low_photos": {"triggered": true, "value": 0},
     "stale_listing": {"triggered": false, "value": 9},
     "implausible_data": {"triggered": false, "value": []}
@@ -153,7 +176,7 @@ The database starts empty. Scraping is not part of setup: ask the owner before r
 | `scrape_offices` | Crawl maisonoffice.vn buildings into the office tables. `--districts`, `--per-district`, `--dry-run`. |
 | `ingest_saved_listings <folder>` | Load hand-saved batdongsan pages. Never delists. |
 
-### Daily script
+### Scheduled script
 
 `run_scraper.ps1` runs these in order and appends all output to `scraper_run_reports/<timestamp>_crawl.txt`:
 
@@ -163,6 +186,10 @@ The database starts empty. Scraping is not part of setup: ask the owner before r
 4. `snapshot_districts`
 
 Windows Task Scheduler runs it on a local schedule. The schedule lives in Task Scheduler, not in the repo. The script changes to its own folder on line 1, so it must stay in the project root, and it expects `venv\` and `scraper_run_reports\` to exist there.
+
+## Contributing and contact
+
+Contributions come by fork and pull request. [CONTRIBUTING.md](CONTRIBUTING.md) has the rules, including the ones on live scraping and on `model.pkl`. The code is under the MIT License. Support: saipricesupport@gmail.com, the address shown in the site footer.
 
 ## License
 
