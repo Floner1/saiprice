@@ -295,6 +295,33 @@ class PriceDisplayTests(TestCase):
 
 
 
+class EstimateGapTests(TestCase):
+    def test_gap_is_wide_only_past_one_and_a_half_times_either_way(self):
+        cases = [
+            (4_250_000_000, 9_660_000_000, True),
+            (9_660_000_000, 4_250_000_000, True),
+            (8_000_000_000, 9_000_000_000, False),
+            (6_000_000_000, 9_000_000_000, False),
+            (9_000_000_000, 6_000_000_000, False),
+            (6_000_000_000, 9_100_000_000, True),
+            (9_100_000_000, 6_000_000_000, True),
+        ]
+        for price, predicted, wide in cases:
+            with self.subTest(price=price, predicted=predicted):
+                listing = Listing(price=Decimal(price), predicted_price=Decimal(predicted))
+                self.assertIs(listing.estimate_gap_is_wide, wide)
+
+    def test_gap_is_not_wide_when_a_price_is_null_or_zero(self):
+        cases = [(None, 9), (9, None), (None, None), (0, 9), (9, 0), (0, 0)]
+        for price, predicted in cases:
+            with self.subTest(price=price, predicted=predicted):
+                listing = Listing(
+                    price=None if price is None else Decimal(price),
+                    predicted_price=None if predicted is None else Decimal(predicted),
+                )
+                self.assertIs(listing.estimate_gap_is_wide, False)
+
+
 class ScoringRunSchemaTests(TestCase):
     def test_scrape_run_status_counts_defaults_to_null(self):
         run = ScrapeRun.objects.create(

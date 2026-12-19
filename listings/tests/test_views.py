@@ -78,6 +78,61 @@ class DashboardListingListTests(TestCase):
         self.assertContains(response, f'href="/listing/{listing.pk}/"')
 
 
+WIDE_GAP_LINE = (
+    "The estimate and the asking price are far apart. "
+    "Check the listing before you rely on the estimate."
+)
+TYPICAL_LABEL = "Typical asking price for this size and district"
+
+
+class EstimateWarningTests(TestCase):
+    def _page(self, n, price, predicted):
+        listing = _make_listing(
+            source_id=f"w{n}", url=f"https://alonhadat.com.vn/w{n}.html",
+            price=price, predicted_price=predicted,
+        )
+        return self.client.get(f"/listing/{listing.pk}/")
+
+    def test_warning_shows_for_a_wide_gap_in_either_direction(self):
+        for n, (price, predicted) in enumerate([
+            (4_250_000_000, 9_660_000_000),
+            (9_660_000_000, 4_250_000_000),
+            (6_000_000_000, 9_100_000_000),
+        ]):
+            with self.subTest(price=price, predicted=predicted):
+                response = self._page(n, price, predicted)
+                self.assertContains(response, WIDE_GAP_LINE, count=1)
+
+    def test_warning_is_off_at_exactly_one_and_a_half_and_below(self):
+        for n, (price, predicted) in enumerate([
+            (8_000_000_000, 9_000_000_000),
+            (6_000_000_000, 9_000_000_000),
+        ]):
+            with self.subTest(price=price, predicted=predicted):
+                self.assertNotContains(self._page(n, price, predicted), WIDE_GAP_LINE)
+
+    def test_page_loads_without_warning_when_a_price_is_missing_or_zero(self):
+        for n, (price, predicted) in enumerate([
+            (None, 9_000_000_000), (9_000_000_000, None), (None, None),
+            (0, 9_000_000_000), (9_000_000_000, 0),
+        ]):
+            with self.subTest(price=price, predicted=predicted):
+                response = self._page(n, price, predicted)
+                self.assertEqual(response.status_code, 200)
+                self.assertNotContains(response, WIDE_GAP_LINE)
+
+    def test_estimate_has_the_typical_asking_price_label_and_note(self):
+        response = self._page(1, 8_000_000_000, 9_000_000_000)
+        html = response.content.decode()
+        self.assertRegex(html, TYPICAL_LABEL + r"</p>\s*<p[^>]*>9 tỷ</p>")
+        self.assertContains(response, "This is a typical asking price, not a valuation.")
+        self.assertNotContains(response, "Model estimate")
+
+    def test_note_is_left_out_while_the_estimate_is_pending(self):
+        response = self._page(1, 8_000_000_000, None)
+        self.assertNotContains(response, "not a valuation")
+
+
 class DashboardListingDetailTests(TestCase):
     def test_renders_full_info_with_pending_prediction(self):
         listing = _make_listing(
@@ -88,7 +143,7 @@ class DashboardListingDetailTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Test listing")
         self.assertContains(response, "8.5 tỷ")
-        self.assertRegex(response.content.decode(), r"Model estimate</p>\s*<p[^>]*>pending</p>")
+        self.assertRegex(response.content.decode(), r"Typical asking price for this size and district</p>\s*<p[^>]*>pending</p>")
         self.assertContains(response, "Quận 7")
         self.assertContains(response, "Not scored yet.")
 
@@ -113,7 +168,7 @@ class DashboardListingDetailTests(TestCase):
             },
         )
         response = self.client.get(f"/listing/{listing.pk}/")
-        self.assertRegex(response.content.decode(), r"Model estimate</p>\s*<p[^>]*>9 tỷ</p>")
+        self.assertRegex(response.content.decode(), r"Typical asking price for this size and district</p>\s*<p[^>]*>9 tỷ</p>")
         self.assertContains(response, "Flagged as anomaly")
         html = " ".join(response.content.decode().split())
         self.assertIn('<span class="font-semibold">Few photos</span> <span>Triggered</span>', html)
@@ -141,7 +196,7 @@ class DashboardListingDetailTests(TestCase):
         response = self.client.get(f"/listing/{listing.pk}/")
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "8 tỷ")
-        self.assertRegex(response.content.decode(), r"Model estimate</p>\s*<p[^>]*>7\.5 tỷ</p>")
+        self.assertRegex(response.content.decode(), r"Typical asking price for this size and district</p>\s*<p[^>]*>7\.5 tỷ</p>")
         self.assertContains(response, "100 triệu")
         self.assertContains(response, "Phường Tân Phong")
         self.assertContains(response, "12 Nguyễn Văn Linh")

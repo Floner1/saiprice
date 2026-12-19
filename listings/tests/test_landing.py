@@ -82,8 +82,8 @@ class LandingPageTests(TestCase):
         self.assertContains(response, "Ho Chi Minh City property prices deserve a clearer picture.")
         self.assertContains(
             response,
-            "SaiPrice puts the asking price of a Ho Chi Minh City apartment next to a "
-            "model estimate, so you can see what deserves a closer look.",
+            "SaiPrice puts the asking price of a Ho Chi Minh City apartment next to the "
+            "typical asking price for its size and district, so you can see what deserves a closer look.",
         )
         self.assertEqual(response.content.decode().count("<h1"), 1)
 
@@ -176,9 +176,24 @@ class TourPickTests(TestCase):
         self.assertIn(row.title, summary)
         self.assertNotIn("<a ", summary)
         self.assertEqual(html.count("<details class=\"group\">"), 1)
-        for label in ("Asking price", "Model estimate", "Below estimate", "Area", "District", "Source"):
+        for label in ("Asking price", "Typical asking price for this size and district", "Below estimate", "Area", "District", "Source"):
             self.assertIn(label, _text(html))
         self.assertContains(response, f'href="/listing/{row.pk}/"')
+
+
+class WalkthroughWarningTests(TestCase):
+    LINE = (
+        "The estimate and the asking price are far apart. "
+        "Check the listing before you rely on the estimate."
+    )
+
+    def test_wide_gap_shows_the_warning_once_in_the_walkthrough(self):
+        _flagged(1, price=Decimal(2 * TY), predicted_price=Decimal(5 * TY))
+        self.assertContains(self.client.get("/"), self.LINE, count=1)
+
+    def test_narrow_gap_shows_no_warning(self):
+        _flagged(1)
+        self.assertNotContains(self.client.get("/"), self.LINE)
 
 
 class OtherViewsTests(TestCase):

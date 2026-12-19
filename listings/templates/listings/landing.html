@@ -1,14 +1,14 @@
 {% extends "base.html" %}
 {% load static listing_extras %}
-{% block title %}SaiPrice · Ho Chi Minh City asking prices and model estimates{% endblock %}
-{% block description %}SaiPrice puts the asking price of a Ho Chi Minh City apartment next to a model estimate, so you can see what deserves a closer look.{% endblock %}
+{% block title %}SaiPrice · Ho Chi Minh City asking prices and typical asking prices{% endblock %}
+{% block description %}SaiPrice puts the asking price of a Ho Chi Minh City apartment next to the typical asking price for its size and district, so you can see what deserves a closer look.{% endblock %}
 
 {% block hero %}
 <section id="hero" class="relative overflow-hidden bg-ink text-card">
   <div class="relative mx-auto max-w-2xl px-4 pt-12 lg:max-w-none lg:px-8 lg:py-24">
     <div class="lg:w-1/2">
       <h1 class="text-4xl text-balance sm:text-5xl lg:text-6xl">Ho Chi Minh City property prices deserve a clearer picture.</h1>
-      <p class="mt-5 max-w-prose text-xl text-line lg:text-2xl">SaiPrice puts the asking price of a Ho Chi Minh City apartment next to a model estimate, so you can see what deserves a closer look.</p>
+      <p class="mt-5 max-w-prose text-xl text-line lg:text-2xl">SaiPrice puts the asking price of a Ho Chi Minh City apartment next to the typical asking price for its size and district, so you can see what deserves a closer look.</p>
       <p class="mt-8 flex flex-wrap items-center gap-x-8 gap-y-2">
         <a href="{% url 'listing-list' %}" class="inline-flex rounded-sp-sm bg-card px-6 py-4 text-lg font-medium text-ink transition-colors duration-300 hover:bg-line focus-visible:outline-card motion-reduce:transition-none">Explore SaiPrice</a>
         <a href="#how-it-works" data-scroll class="relative py-4 text-lg font-medium after:absolute after:bottom-2 after:left-0 after:h-0.5 after:w-full after:will-change-transform after:origin-left after:bg-current after:transition-transform after:duration-500 after:ease-out motion-reduce:after:transition-none after:scale-x-0 hover:after:scale-x-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-card">How it works</a>
@@ -65,8 +65,9 @@
         </div>
         <div class="lg:grid lg:grid-cols-2 lg:items-center lg:gap-12">
           <div>
-            <p class="text-base text-muted">Model estimate</p>
+            <p class="text-base text-muted">Typical asking price for this size and district</p>
             <p class="text-xl font-semibold">{{ tour.predicted_price_display }}</p>
+            {% include "listings/_estimate_warning.html" with listing=tour %}
           </div>
           {% include "listings/_tour_note.html" with text="What the model expects similar listings to ask. It is an estimate, not a price anyone has paid, and it never sees what a property sold for." %}
         </div>
@@ -153,7 +154,7 @@
     <dl class="mt-6 text-lg">
       <div class="flex justify-between gap-6 border-b border-line py-3"><dt class="text-muted">Listing</dt><dd class="text-right"><a href="{% url 'listing-detail' example.pk %}" class="text-accent" lang="vi">{{ example.title|truncatewords:8 }}</a></dd></div>
       <div class="flex justify-between gap-6 border-b border-line py-3"><dt class="text-muted">Asking price</dt><dd class="font-semibold">{{ example.price_display }}</dd></div>
-      <div class="flex justify-between gap-6 border-b border-line py-3"><dt class="text-muted">Model estimate</dt><dd class="font-semibold">{{ example.predicted_price_display }}</dd></div>
+      <div class="flex flex-col gap-1 border-b border-line py-3 sm:flex-row sm:justify-between sm:gap-6"><dt class="text-muted">Typical asking price for this size and district</dt><dd class="font-semibold">{{ example.predicted_price_display }}</dd></div>
     </dl>
     <p class="mt-2 text-base text-muted">The listing in the walkthrough above, last updated {{ updated }}. The estimate is based on what similar listings ask, so it says nothing about what the property would sell for.</p>
     {% endwith %}{% endif %}

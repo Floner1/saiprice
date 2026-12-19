@@ -1,5 +1,11 @@
+from decimal import Decimal
+
 from django.db import models
 from django.utils import timezone
+
+# Above this ratio between asking price and estimate, the detail page warns
+# that the two are far apart.
+WIDE_GAP_RATIO = Decimal("1.5")
 
 SOURCE_SITE_CHOICES = [
     ("alonhadat", "alonhadat"),
@@ -126,6 +132,14 @@ class Listing(models.Model):
     @property
     def predicted_price_display(self):
         return _format_vnd(self.predicted_price)
+
+    @property
+    def estimate_gap_is_wide(self):
+        # Exact Decimal math: a ratio of exactly 1.5 is not wide.
+        if not self.price or not self.predicted_price:
+            return False
+        low, high = sorted((self.price, self.predicted_price))
+        return high > low * WIDE_GAP_RATIO
 
     @property
     def price_per_sqm_display(self):
