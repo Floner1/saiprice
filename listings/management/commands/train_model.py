@@ -7,7 +7,7 @@ class Command(BaseCommand):
     help = (
         "Fit both candidates (linear regression, random forest) on "
         "the cleaned training set, report both models' held-out R2/RMSE/MAE, and "
-        "pickle whichever wins to listings/ml/model.pkl."
+        "pickle whichever has the lower median error to listings/ml/model.pkl."
     )
 
     def handle(self, *args, **options):
@@ -29,6 +29,7 @@ class Command(BaseCommand):
             f"{'median_ape':12}{metrics['median_ape']:16.1%}{rf['median_ape']:16.1%}"
         )
         self.stdout.write("")
+        self.stdout.write(f"winner by median APE:   {metrics['ape_winner']}")
         self.stdout.write(f"winner by RMSE (VND):   {metrics['rmse_winner']}")
         # r2 (VND) is not compared here: it's computed from the same VND
         # residuals as rmse, so it can never rank the two models differently.
@@ -37,8 +38,8 @@ class Command(BaseCommand):
         if metrics["disagreement"]:
             self.stdout.write(
                 self.style.WARNING(
-                    "RMSE (VND) and R2 (log) disagree on the winner -- RMSE "
-                    "decided"
+                    "median APE, RMSE (VND) and R2 (log) disagree on the "
+                    "winner -- median APE decided"
                 )
             )
         self.stdout.write(f"saved model_type={metrics['winner']} -> {MODEL_PATH}")

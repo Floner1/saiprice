@@ -75,7 +75,7 @@ def _score(model, X_test, actual):
 
 def train(model_path=MODEL_PATH, as_of=None):
     """Fit both candidates on one shared split, pickle whichever
-    wins on held-out RMSE/R2, return both models' metrics plus the verdict.
+    wins on held-out median APE, return both models' metrics plus the verdict.
     """
     as_of = pd.Timestamp.now() if as_of is None else pd.Timestamp(as_of)
     df = pd.DataFrame(build_training_rows()[0])
@@ -114,7 +114,9 @@ def train(model_path=MODEL_PATH, as_of=None):
     rf_model.fit(X_train, y_train_log)
     rf_metrics = _score(rf_model, X_test, actual)
 
-    # Ship whichever wins on held-out RMSE/R2 -- RMSE decides.
+    # Median APE decides. VND RMSE is reported but a few very large listings
+    # dominate it: the 2,629-row retrain picked linear on RMSE alone while the
+    # forest had the lower median APE and r2_log.
     # r2_winner deliberately ranks by r2_log, not r2 (VND): r2 and rmse here
     # are both computed from the same VND actual/predicted pair, so
     # R2 = 1 - SS_res/SS_tot and RMSE = sqrt(SS_res/n) share SS_res, SS_tot and
@@ -125,7 +127,8 @@ def train(model_path=MODEL_PATH, as_of=None):
     # it is the one that can actually disagree with VND RMSE.
     rmse_winner = "linear" if linear_metrics["rmse"] <= rf_metrics["rmse"] else "random_forest"
     r2_winner = "linear" if linear_metrics["r2_log"] >= rf_metrics["r2_log"] else "random_forest"
-    winner = rmse_winner
+    ape_winner = "linear" if linear_metrics["median_ape"] <= rf_metrics["median_ape"] else "random_forest"
+    winner = ape_winner
     winning_model = linear_model if winner == "linear" else rf_model
 
     # feature_names_in_ carries the fitted column order, so scoring code needs
@@ -148,5 +151,6 @@ def train(model_path=MODEL_PATH, as_of=None):
         "winner": winner,
         "rmse_winner": rmse_winner,
         "r2_winner": r2_winner,
-        "disagreement": rmse_winner != r2_winner,
+        "ape_winner": ape_winner,
+        "disagreement": len({ape_winner, rmse_winner, r2_winner}) > 1,
     }

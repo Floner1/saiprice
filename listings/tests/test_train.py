@@ -275,16 +275,18 @@ class RandomForestTests(TestCase):
         self.assertEqual(rows_spy.call_count, 1)
         self.assertEqual(split_spy.call_count, 1)
 
-    # Winner selection: ships whichever wins on RMSE/R2, and a
-    # disagreement between those two rankings must be reported, not hidden.
+    # Winner selection: ships whichever wins on median APE, and a
+    # disagreement between the rankings must be reported, not hidden.
 
-    def test_winner_is_the_lower_rmse_model(self):
+    def test_winner_is_the_lower_median_ape_model(self):
         metrics, _ = self._train()
-        lower_rmse = (
-            "linear" if metrics["rmse"] <= metrics["random_forest"]["rmse"] else "random_forest"
+        lower_ape = (
+            "linear"
+            if metrics["median_ape"] <= metrics["random_forest"]["median_ape"]
+            else "random_forest"
         )
-        self.assertEqual(metrics["rmse_winner"], lower_rmse)
-        self.assertEqual(metrics["winner"], metrics["rmse_winner"])
+        self.assertEqual(metrics["ape_winner"], lower_ape)
+        self.assertEqual(metrics["winner"], metrics["ape_winner"])
 
     def test_disagreement_flag_matches_the_two_rankings(self):
         """r2_winner ranks by r2_log, not r2 (VND): r2 and rmse are computed
@@ -301,9 +303,8 @@ class RandomForestTests(TestCase):
             else "random_forest"
         )
         self.assertEqual(metrics["r2_winner"], higher_r2_log)
-        self.assertEqual(
-            metrics["disagreement"], metrics["rmse_winner"] != metrics["r2_winner"]
-        )
+        rankings = {metrics[k] for k in ("ape_winner", "rmse_winner", "r2_winner")}
+        self.assertEqual(metrics["disagreement"], len(rankings) > 1)
 
     def test_pickled_bundle_records_which_model_type_won(self):
         metrics, bundle = self._train()
@@ -333,6 +334,25 @@ class GroupedSplitTests(SimpleTestCase):
         test_keys = {key[i] for i in metrics["test_ids"]}
         self.assertTrue(test_keys)
         self.assertFalse(train_keys & test_keys)
+
+    def test_winner_follows_median_error_when_rmse_disagrees(self):
+        # Linear wins on RMSE, the forest on median error: the shape of the
+        # 2,629-row retrain, where a few very large listings decided RMSE.
+        linear = {"r2": 0.3, "rmse": 8e9, "mae": 2.7e9, "r2_log": 0.62, "median_ape": 0.26}
+        forest = {"r2": 0.1, "rmse": 12e9, "mae": 2.5e9, "r2_log": 0.71, "median_ape": 0.20}
+        with mock.patch(
+            "listings.ml.train._score", side_effect=[linear, forest]
+        ), mock.patch(
+            "listings.ml.train.build_training_rows", return_value=(_twin_rows(), {})
+        ), TemporaryDirectory() as tmp:
+            path = Path(tmp) / "model.pkl"
+            metrics = train(model_path=path, as_of="2026-07-29")
+            bundle = pickle.loads(path.read_bytes())
+        self.assertEqual(metrics["winner"], "random_forest")
+        self.assertIsInstance(bundle["model"], RandomForestRegressor)
+        self.assertEqual(metrics["rmse_winner"], "linear")
+        self.assertEqual(metrics["ape_winner"], "random_forest")
+        self.assertTrue(metrics["disagreement"])
 
     def test_same_seed_gives_the_same_split(self):
         rows = _twin_rows()
