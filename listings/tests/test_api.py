@@ -1,8 +1,10 @@
 from datetime import timedelta
 
+from django.conf import settings
 from django.core.cache import cache
-from django.test import TestCase
+from django.test import RequestFactory, SimpleTestCase, TestCase
 from django.utils import timezone
+from rest_framework.throttling import AnonRateThrottle
 
 from listings.models import Agent, PriceHistory
 from listings.tests.test_models import _make_listing as _make_any_listing
@@ -338,3 +340,29 @@ class AnonThrottleTests(ApiTestCase):
         for _ in range(60):
             self.assertEqual(self.client.get("/api/listings/").status_code, 200)
         self.assertEqual(self.client.get("/api/listings/").status_code, 429)
+
+
+class ThrottleClientIdentityTests(SimpleTestCase):
+    """Which address the anon throttle counts against, behind one proxy."""
+
+    PROXY = "10.0.0.1"
+
+    def _ident(self, num_proxies, forwarded_for):
+        request = RequestFactory().get(
+            "/api/listings/",
+            REMOTE_ADDR=self.PROXY,
+            HTTP_X_FORWARDED_FOR=forwarded_for,
+        )
+        rest = {**settings.REST_FRAMEWORK, "NUM_PROXIES": num_proxies}
+        with self.settings(REST_FRAMEWORK=rest):
+            return AnonRateThrottle().get_ident(request)
+
+    def test_zero_proxies_puts_every_visitor_in_the_proxy_bucket(self):
+        self.assertEqual(self._ident(0, "203.0.113.5"), self.PROXY)
+        self.assertEqual(self._ident(0, "198.51.100.7"), self.PROXY)
+
+    def test_one_proxy_counts_each_visitor_and_ignores_a_spoofed_entry(self):
+        self.assertEqual(self._ident(1, "203.0.113.5"), "203.0.113.5")
+        self.assertEqual(self._ident(1, "198.51.100.7"), "198.51.100.7")
+        # The proxy appends the real client, so only the last entry is trusted.
+        self.assertEqual(self._ident(1, "1.2.3.4, 203.0.113.5"), "203.0.113.5")
