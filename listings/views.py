@@ -11,7 +11,7 @@ from django.utils import timezone
 from django.views.generic import DetailView, ListView, TemplateView
 
 from listings.analytics import accuracy_trend, bar_max, recent_runs, scrapes_per_day
-from listings.district_analytics import PUBLIC_SOURCES, dashboard as district_dashboard
+from listings.district_analytics import FRESH_DAYS, PUBLIC_SOURCES, dashboard as district_dashboard
 from listings.models import Listing, ScoringRun, ScrapeRun
 from listings.office_analytics import dashboard as office_dashboard
 
@@ -154,8 +154,11 @@ class LandingView(TemplateView):
         return super().get(request, *args, **kwargs)
 
     def get_context_data(self, **kwargs):
-        # The listings page's own queryset, so every count here matches it.
+        # The listings page's own queryset. The strip counts only its rows seen
+        # in the last FRESH_DAYS: the sweep rarely runs, so is_active alone
+        # overstates the live set.
         shown = ListingListView.queryset.all()
+        fresh = shown.filter(last_seen_at__gte=timezone.now() - timedelta(days=FRESH_DAYS))
         # The walkthrough's notes name each field, so the pick needs all of them.
         tour = (
             shown.filter(
@@ -180,17 +183,17 @@ class LandingView(TemplateView):
         )
         return {
             **super().get_context_data(**kwargs),
-            "listing_count": shown.count(),
-            "district_count": shown.exclude(district__isnull=True)
+            "listing_count": fresh.count(),
+            "district_count": fresh.exclude(district__isnull=True)
             .exclude(district="")
             .values("district")
             .distinct()
             .count(),
-            "last_updated": shown.aggregate(at=Max("last_seen_at"))["at"],
-            "below_estimate_count": shown.filter(anomaly_reason__price_gap__triggered=True).count(),
-            "estimate_count": shown.filter(predicted_price__isnull=False).count(),
-            "price_change_count": shown.annotate(n=Count("pricehistory")).filter(n__gt=1).count(),
-            "new_count": shown.filter(scraped_at__gte=timezone.now() - timedelta(days=7)).count(),
+            "last_updated": fresh.aggregate(at=Max("last_seen_at"))["at"],
+            "below_estimate_count": fresh.filter(anomaly_reason__price_gap__triggered=True).count(),
+            "estimate_count": fresh.filter(predicted_price__isnull=False).count(),
+            "price_change_count": fresh.annotate(n=Count("pricehistory")).filter(n__gt=1).count(),
+            "new_count": fresh.filter(scraped_at__gte=timezone.now() - timedelta(days=7)).count(),
             "tour": tour,
             "district_view": district_dashboard(),
             "office_view": office_dashboard(),

@@ -1,10 +1,13 @@
 import re
-from datetime import datetime, timezone as dt_timezone
+from datetime import timedelta
 from decimal import Decimal
 
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
+from listings.district_analytics import FRESH_DAYS
+from listings.models import PriceHistory
 from listings.tests.test_district_analytics import TY, _fill
 from listings.tests.test_models import _make_listing as _make_any_listing
 from listings.tests.test_office_analytics import _save as _save_building
@@ -120,9 +123,9 @@ class LandingPageTests(TestCase):
 
 class ProofStripTests(TestCase):
     def test_counts_and_date_follow_the_listings_page_queryset(self):
-        seen = datetime(2026, 12, 10, 10, 0, tzinfo=dt_timezone.utc)
-        earlier = seen.replace(hour=1)
-        later = datetime(2026, 12, 11, 8, 0, tzinfo=dt_timezone.utc)
+        seen = timezone.now() - timedelta(days=1)
+        earlier = seen - timedelta(hours=9)
+        later = seen + timedelta(hours=12)
         _listing(1, district="Quận 1", last_seen_at=seen)
         _listing(2, district="Quận 1", last_seen_at=earlier)
         _listing(3, district="Quận 7", last_seen_at=earlier)
@@ -136,9 +139,23 @@ class ProofStripTests(TestCase):
         self.assertEqual(ctx["district_count"], 2)
         self.assertEqual(ctx["last_updated"], seen)
         text = _text(self.client.get("/").content.decode())
-        self.assertIn("4 listings", text)
+        self.assertIn("4 listings seen in the last 30 days", text)
         self.assertIn("2 districts", text)
-        self.assertIn("10/12/2026", text)
+        self.assertIn(timezone.localtime(seen).strftime("%d/%m/%Y"), text)
+
+    def test_every_strip_figure_leaves_out_listings_not_seen_in_30_days(self):
+        now = timezone.now()
+        for n, days in ((1, 1), (2, FRESH_DAYS + 1)):
+            row = _flagged(n, district=f"Quận {n}", last_seen_at=now - timedelta(days=days))
+            PriceHistory.objects.create(listing=row, price=row.price, observed_at=now)
+            PriceHistory.objects.create(listing=row, price=row.price, observed_at=now)
+        ctx = self.client.get("/").context
+        for key in ("listing_count", "district_count", "below_estimate_count",
+                    "estimate_count", "price_change_count", "new_count"):
+            self.assertEqual(ctx[key], 1, key)
+        self.assertEqual(ctx["last_updated"], now - timedelta(days=1))
+        # The listings page itself keeps every active row.
+        self.assertEqual(self.client.get("/listings/").context["paginator"].count, 2)
 
     def test_empty_database_still_renders(self):
         response = self.client.get("/")
