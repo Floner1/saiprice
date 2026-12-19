@@ -14,7 +14,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for how the pipeline, model and web app f
 - `/listings/` filterable listings, with a detail page for each
 - `/districts/` median asking price per m² by district
 - `/offices/` asking office rents by grade and district, from maisonoffice.vn
-- `/health/` scraper and scoring run history
+- `/health/` scraper and scoring run history, staff only
 - `/terms/` and `/privacy/`
 - `/api/listings/` the public REST API
 
@@ -24,13 +24,13 @@ In development. Build started July 2026.
 
 | Stage | Status |
 |---|---|
-| Scraper (alonhadat.com.vn, primary) | Runs on a local schedule. Searches apartments, houses and villas for sale. The house search has never returned a listing. Crawls are often partial, see Limits. |
+| Scraper (alonhadat.com.vn, primary) | Runs on a local schedule. Searches apartments, houses and villas for sale. The house search has never returned a listing, and the villa search has not returned a new one since 10/11/2026. Crawls are often partial, see Limits. |
 | Scraper (homedy.com, secondary) | Runs on the same schedule, first 10 search pages of apartments for sale. Feeds the district medians on `/districts/`. Hidden from the listing pages and the API. Never delists. |
 | Scraper (batdongsan.com.vn) | Manual fallback only, Cloudflare blocks automation |
 | Scraper (maisonoffice.vn, offices) | `scrape_offices`. Feeds `/offices/`. |
 | Database (Postgres) | Live: `Listing`, `Agent`, `PriceHistory`, `ScrapeRun`, `ScoringRun`, `DistrictSnapshot`, `OfficeBuilding`, `OfficeRentHistory` |
 | Django backend + API | `GET /api/listings/` and `GET /api/listings/<id>/` live, alonhadat listings only |
-| Frontend dashboard | Listing list with filters (district, property type, price, search), detail page, `/districts/`, `/offices/` and `/health/` live (Tailwind, paginated) |
+| Frontend dashboard | Listing list with filters (district, property type, price, search), detail page, `/districts/`, `/offices/` live, `/health/` for staff only (Tailwind, paginated) |
 | ML price model | Trained (random forest, log-price target). `predicted_price` set on active alonhadat sale listings by `score_listings` |
 | Deployment (Render) | Live |
 | Research writeup | Not started |
@@ -40,8 +40,9 @@ In development. Build started July 2026.
 - Every price is an asking price from a public listing, not a sale price. The schema has no sale price.
 - The estimate is a typical asking price for a listing's size and district, built from other listings' asking prices. It is not a valuation. It has no signal for condition, alley access, legal status, floor or view.
 - The price model was trained on 1,636 apartments and tested on 409 listings. On that one test split, half of the estimates were within 24.4% of the asking price and half were further off. That measures distance from asking prices. It does not measure property value.
+- Measured on 19/12/2026: the same method refit on 2,629 cleaned listings, then scored on 20 repeated random splits, had a median error averaging 22.0%, against 23.8% for a flat district median price per m2 times area. It beat the flat figure in 18 of 20 splits. This is a refit, not the live model, which was fit on 26/10/2026 and is due a retrain. It measures distance from other listings' asking prices, not property value.
 - The cleaned set's only house fell in the test split, so the model has no property type input. It prices a house or villa as an apartment of the same size in the same district.
-- alonhadat covers apartments and villas. The house search has never returned a listing.
+- alonhadat searches apartments, houses and villas. The house search has never returned a listing, and the villa search has not returned a new one since 10/11/2026.
 - alonhadat crawls are often partial. A search page that fails three tries (a timeout, a connection or SSL error, a 5xx or a 429) ends that search for the run.
 - The delist sweep skips any run where a search page failed. So `is_active` can be stale, and some listings shown as active may have been taken down.
 - homedy.com is scraped for apartments for sale only, first 10 search pages. Those rows feed the `/districts/` medians. They never appear on the listing pages or the API, and they never delist.

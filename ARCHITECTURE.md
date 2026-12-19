@@ -83,7 +83,7 @@ Decisions that shape the rest:
 
 | Source | Status |
 |---|---|
-| alonhadat.com.vn | Automated, plain `requests`. Primary. Search pages for apartments, houses and villas for sale, plus capped detail-page visits. The only source a visitor sees listing by listing. |
+| alonhadat.com.vn | Automated, plain `requests`. Primary. Search pages for apartments, houses and villas for sale, plus capped detail-page visits. The house search has never returned a listing, and the villa search has not returned a new one since 10/11/2026. The only source a visitor sees listing by listing. |
 | homedy.com | Automated, plain `requests`. Search pages for apartments for sale only. No detail pages, so no agent and no images. The daily script runs it with `--pages 10`, which skips the delist sweep, so its rows never delist. Feeds the district medians and nothing else a visitor sees. |
 | batdongsan.com.vn | No automation. Cloudflare-gated. `ingest_saved_listings` loads hand-saved pages as a rare fallback and never delists. |
 | maisonoffice.vn | Automated through its sitemap into the office tables. |
@@ -220,9 +220,9 @@ The model estimates an expected asking price from other listings' asking prices.
 
 ## Web layer
 
-Routes: `/` (list with filters and search), `/listing/<id>/`, `/districts/`, `/offices/`, `/health/`, the admin at `ADMIN_URL`, `/api/`.
+Routes: `/` (list with filters and search), `/listing/<id>/`, `/districts/`, `/offices/`, `/health/` (staff only), the admin at `ADMIN_URL`, `/api/`.
 
-- The list and detail pages and the API filter on `PUBLIC_SOURCES`. `/districts/` uses `MARKET_SOURCES`. `/health/` lists every source's runs.
+- The list and detail pages and the API filter on `PUBLIC_SOURCES`. `/districts/` uses `MARKET_SOURCES`. `/health/` is staff only and lists every source's runs.
 - `/health/` charts scrape and scoring runs from `analytics.py`, so a broken parser shows up as a drop in listings seen or a spike in errors.
 - `/districts/` is the median asking price per m² by district, backed by `district_analytics.py`.
 - `/offices/` is the office rent view, backed by `office_analytics.py`.
