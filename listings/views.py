@@ -95,7 +95,7 @@ class ListingListView(PageSlotsMixin, ListView):
     ordering = ["-id"]
 
     def get_queryset(self):
-        qs = super().get_queryset()
+        qs = super().get_queryset().prefetch_related("pricehistory_set")
         params = self.request.GET
         if districts := [d for d in params.getlist("district") if d]:
             qs = qs.filter(district__in=districts)
@@ -111,6 +111,9 @@ class ListingListView(PageSlotsMixin, ListView):
             qs = qs.filter(price__gte=min_price)
         if (max_price := _to_decimal(params.get("max_price"))) is not None:
             qs = qs.filter(price__lte=max_price)
+        if params.get("price_changed"):
+            # COUNT skips nulls, so a switch to "Thỏa thuận" and back is no change, as on the card.
+            qs = qs.annotate(price_count=Count("pricehistory__price", distinct=True)).filter(price_count__gt=1)
         if q := params.get("q", "").strip():
             qs = qs.filter(
                 Q(title__icontains=q)
@@ -140,7 +143,7 @@ class ListingListView(PageSlotsMixin, ListView):
         return ctx
 
 
-LISTING_PARAMS = {"district", "property_type", "status", "min_price", "max_price", "q", "page"}
+LISTING_PARAMS = {"district", "property_type", "status", "min_price", "max_price", "price_changed", "q", "page"}
 
 
 class LandingView(TemplateView):

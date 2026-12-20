@@ -2,6 +2,7 @@ from decimal import Decimal
 
 from django.db import models
 from django.utils import timezone
+from django.utils.functional import cached_property
 
 # Above this ratio between asking price and estimate, the detail page warns
 # that the two are far apart.
@@ -128,6 +129,28 @@ class Listing(models.Model):
         # Computed from price, not price_unit, so rows ingested before
         # price_unit was populated (pre-2026-07-14) render too.
         return _format_vnd(self.price)
+
+    @cached_property
+    def price_history(self):
+        # Sorted here, not with order_by(), so the list page's prefetch serves every card.
+        series, previous = [], None
+        for row in sorted(self.pricehistory_set.all(), key=lambda h: (h.observed_at, h.pk)):
+            if row.price is None or row.price == previous:
+                continue
+            series.append({
+                "observed_at": row.observed_at,
+                "price": row.price,
+                "price_display": _format_vnd(row.price),
+                "change": (row.price - previous) / previous if previous else None,
+            })
+            previous = row.price
+        return series
+
+    @property
+    def last_price_change(self):
+        if self.price_history and self.price_history[-1]["change"] is not None:
+            return self.price_history[-1]
+        return None
 
     @property
     def predicted_price_display(self):

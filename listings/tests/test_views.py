@@ -1,5 +1,5 @@
 import re
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 from html import unescape
 from html.parser import HTMLParser
@@ -7,8 +7,10 @@ from urllib.parse import parse_qs
 
 from django.conf import settings
 from django.contrib.auth.models import User
+from django.db import connection
 from django.template.loader import render_to_string
 from django.test import SimpleTestCase, TestCase
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
@@ -459,6 +461,141 @@ class ListingCardTests(TestCase):
         )
         card = render_to_string("listings/_listing_card.html", {"listing": listing})
         self.assertIn("posted 4 days ago", card)
+
+
+def _with_history(listing, *prices):
+    # One row a day, the last on 3 Dec at noon local time.
+    last = timezone.make_aware(datetime(2026, 12, 3, 12))
+    for back, price in enumerate(reversed(prices)):
+        PriceHistory.objects.create(
+            listing=listing, price=price, observed_at=last - timedelta(days=back),
+        )
+    return listing
+
+
+def _spec_line(card):
+    return " ".join(re.sub(r"<[^>]+>", " ", re.findall(r"<p[^>]*>(.*?)</p>", card, re.S)[-1]).split())
+
+
+class ListingCardPriceChangeTests(TestCase):
+    def _card(self, *prices):
+        listing = _with_history(
+            _make_listing(source_id="pc", url="https://alonhadat.com.vn/pc.html", district="Quận 7"),
+            *prices,
+        )
+        return render_to_string("listings/_listing_card.html", {"listing": listing})
+
+    def test_fall_is_last_item_of_spec_line(self):
+        line = _spec_line(self._card(8_000_000_000, 7_680_000_000))
+        self.assertTrue(line.endswith("days ago · Price down 4% on 3 Dec ↓"), line)
+
+    def test_rise_reads_price_up(self):
+        self.assertIn("Price up 4% on 3 Dec", self._card(7_680_000_000, 8_000_000_000 - 12_800_000))
+
+    def test_under_half_a_percent_reads_less_than_1(self):
+        self.assertIn("Price down less than 1% on 3 Dec", self._card(8_000_000_000, 7_970_000_000))
+
+    def test_unchanged_price_shows_no_note(self):
+        for prices in [(8_000_000_000,), (8_000_000_000, 8_000_000_000), (8_000_000_000, None)]:
+            card = self._card(*prices)
+            self.assertNotIn("Price down", card)
+            self.assertNotIn("Price up", card)
+            PriceHistory.objects.all().delete()
+            Listing.objects.all().delete()
+
+    def test_note_is_plain_ink_text_not_a_flag_colour(self):
+        card = self._card(8_000_000_000, 7_680_000_000)
+        note = re.search(r'<span class="([^"]*)">Price down', card).group(1)
+        self.assertIn("text-ink", note)
+        self.assertIn("font-medium", note)
+        self.assertNotRegex(note, r"price-text|premium-text|bg-|border|rounded")
+
+
+class DetailPriceHistoryTests(TestCase):
+    def _page(self, *prices):
+        listing = _with_history(
+            _make_listing(source_id="ph", url="https://alonhadat.com.vn/ph.html"), *prices
+        )
+        return self.client.get(reverse("listing-detail", args=[listing.pk])).content.decode()
+
+    def _rows(self, html):
+        table = re.search(r"Price history</h2>.*?<tbody>(.*?)</tbody>", html, re.S).group(1)
+        return [
+            [" ".join(re.sub(r"<[^>]+>", " ", cell).split()) for cell in re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", row, re.S)]
+            for row in re.findall(r"<tr[^>]*>(.*?)</tr>", table, re.S)
+        ]
+
+    def test_table_is_newest_first_from_collapsed_series(self):
+        html = self._page(8_000_000_000, None, 8_000_000_000, 7_680_000_000)
+        self.assertEqual(
+            self._rows(html),
+            [["3 Dec 2026", "7.68 tỷ", "Down 4%"], ["30 Nov 2026", "8 tỷ", "First seen"]],
+        )
+        self.assertNotIn("No price change recorded yet.", html)
+
+    def test_single_point_shows_first_seen_and_no_change_line(self):
+        html = self._page(8_000_000_000, 8_000_000_000)
+        self.assertEqual(self._rows(html), [["2 Dec 2026", "8 tỷ", "First seen"]])
+        self.assertIn("No price change recorded yet.", html)
+
+    def test_header_row_has_border_and_body_rows_zebra(self):
+        html = self._page(8_000_000_000, 7_680_000_000)
+        section = html.split("Price history</h2>", 1)[1].split("</table>", 1)[0]
+        self.assertRegex(section, r'<thead[^>]*>\s*<tr class="[^"]*border-b')
+        self.assertIn('<tr class="even:bg-zebra">', section)
+
+
+class PriceChangedFilterTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        for source_id, prices in {
+            "fell": (8_000_000_000, 7_680_000_000),
+            "back": (8_000_000_000, None, 8_000_000_000),
+            "same": (8_000_000_000, 8_000_000_000),
+            "once": (8_000_000_000,),
+            "none": (None,),
+        }.items():
+            _with_history(
+                _make_listing(source_id=source_id, url=f"https://alonhadat.com.vn/{source_id}.html"),
+                *prices,
+            )
+
+    def _shown(self, params):
+        response = self.client.get("/listings/", params)
+        return {listing.source_id for listing in response.context["page_obj"]}
+
+    def test_shows_only_listings_whose_real_price_changed(self):
+        self.assertEqual(self._shown({"price_changed": "1"}), {"fell"})
+
+    def test_off_by_default(self):
+        self.assertEqual(len(self._shown({})), 5)
+
+    def test_checkbox_reflects_the_url(self):
+        box = r'<input type="checkbox" name="price_changed" value="1"[^>]*>'
+        self.assertNotIn("checked", re.search(box, self.client.get("/listings/").content.decode()).group())
+        checked = self.client.get("/listings/", {"price_changed": "1"}).content.decode()
+        self.assertIn("checked", re.search(box, checked).group())
+
+    def test_landing_link_with_the_filter_reaches_the_listings(self):
+        response = self.client.get("/", {"price_changed": "1"})
+        self.assertRedirects(response, "/listings/?price_changed=1")
+
+
+class ListingListQueryCountTests(TestCase):
+    def _queries(self, n):
+        Listing.objects.all().delete()
+        for i in range(n):
+            listing = _make_listing(
+                source_id=f"q{i}", url=f"https://alonhadat.com.vn/q{i}.html",
+                posted_date=timezone.now().date(),
+            )
+            _with_history(listing, 8_000_000_000, 7_680_000_000)
+        with CaptureQueriesContext(connection) as ctx:
+            self.assertContains(self.client.get("/listings/"), "Price down 4%", count=n)
+        return len(ctx)
+
+    def test_one_listing_and_twenty_run_the_same_queries(self):
+        self.assertEqual(self._queries(1), self._queries(20))
 
 
 class ListingCardContactAgentTests(TestCase):

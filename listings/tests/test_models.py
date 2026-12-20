@@ -294,6 +294,43 @@ class PriceDisplayTests(TestCase):
         self.assertIsNone(self._display(None, "pd5"))
 
 
+class PriceHistorySeriesTests(TestCase):
+    def _listing(self, *prices):
+        listing = _make_listing()
+        start = timezone.now() - timedelta(days=len(prices))
+        # Inserted newest first, so the series must sort by observed_at itself.
+        for days, price in reversed(list(enumerate(prices))):
+            PriceHistory.objects.create(
+                listing=listing, price=price, observed_at=start + timedelta(days=days),
+            )
+        return Listing.objects.get(pk=listing.pk)
+
+    def test_drops_null_prices_and_collapses_equal_neighbours(self):
+        listing = self._listing(8_000_000_000, None, 8_000_000_000, 7_680_000_000, 7_680_000_000)
+        series = listing.price_history
+        self.assertEqual([p["price"] for p in series], [8_000_000_000, 7_680_000_000])
+        self.assertEqual([p["price_display"] for p in series], ["8 tỷ", "7.68 tỷ"])
+        self.assertIsNone(series[0]["change"])
+        self.assertEqual(series[1]["change"], Decimal("-0.04"))
+        self.assertIs(listing.last_price_change, series[1])
+
+    def test_switch_to_negotiable_and_back_is_no_change(self):
+        listing = self._listing(8_000_000_000, None, 8_000_000_000)
+        self.assertEqual(len(listing.price_history), 1)
+        self.assertIsNone(listing.last_price_change)
+
+    def test_zero_previous_price_has_no_change(self):
+        listing = self._listing(0, 5_000_000_000)
+        self.assertEqual(len(listing.price_history), 2)
+        self.assertIsNone(listing.price_history[1]["change"])
+        self.assertIsNone(listing.last_price_change)
+
+    def test_no_priced_rows_is_empty(self):
+        listing = self._listing(None)
+        self.assertEqual(listing.price_history, [])
+        self.assertIsNone(listing.last_price_change)
+
+
 
 class EstimateGapTests(TestCase):
     def test_gap_is_wide_only_past_one_and_a_half_times_either_way(self):

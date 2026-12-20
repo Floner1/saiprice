@@ -53,6 +53,7 @@
       <input type="text" inputmode="numeric" autocomplete="off" data-vnd name="max_price" value="{{ request.GET.max_price }}" placeholder="Max price (VND)"
              class="h-13 w-full border-0 border-b-2 border-accent bg-transparent placeholder:text-muted py-3 text-lg">
     </div>
+    <label class="flex cursor-pointer items-center gap-2 py-3 text-lg"><input type="checkbox" name="price_changed" value="1"{% if request.GET.price_changed %} checked{% endif %} class="accent-accent">Price changed</label>
     <div class="flex gap-6 text-base lg:flex-wrap lg:gap-y-0">
       <button type="submit" class="cursor-pointer py-3 font-medium text-muted transition-colors duration-300 hover:text-accent motion-reduce:transition-none">Filter</button>
       <a href="{% url 'listing-list' %}" class="py-3 font-medium text-muted transition-colors duration-300 hover:text-accent motion-reduce:transition-none">Clear</a>
