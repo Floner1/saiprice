@@ -123,16 +123,12 @@ class EstimateWarningTests(TestCase):
                 self.assertEqual(response.status_code, 200)
                 self.assertNotContains(response, WIDE_GAP_LINE)
 
-    def test_estimate_has_the_typical_asking_price_label_and_note(self):
+    def test_estimate_has_the_typical_asking_price_label_and_no_note(self):
         response = self._page(1, 8_000_000_000, 9_000_000_000)
         html = response.content.decode()
         self.assertRegex(html, TYPICAL_LABEL + r"</p>\s*<p[^>]*>9 tỷ</p>")
-        self.assertContains(response, "This is a typical asking price, not a valuation.")
-        self.assertNotContains(response, "Model estimate")
-
-    def test_note_is_left_out_while_the_estimate_is_pending(self):
-        response = self._page(1, 8_000_000_000, None)
         self.assertNotContains(response, "not a valuation")
+        self.assertNotContains(response, "Model estimate")
 
 
 class DashboardListingDetailTests(TestCase):
