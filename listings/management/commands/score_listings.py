@@ -22,6 +22,10 @@ PRICE_GAP_PERCENTILE = 95
 # sits out the run. The other three rules still run -- each scopes its own
 # population, and none of them needs the model.
 PRICE_GAP_MIN_SAMPLE = 20
+# The model has a villa column and treats everything else as an apartment, so
+# a house or land row would get an apartment's price and pool into the
+# price_gap percentile. Add a type here only after a retrain that knows it.
+PREDICTED_TYPES = ("apartment", "villa")
 
 
 def record(statuses, code):
@@ -62,6 +66,7 @@ def _predictions(statuses):
             is_active=True,
             source_site__in=PUBLIC_SOURCES,
             listing_intent="sale",
+            property_type__in=PREDICTED_TYPES,
             area_sqm__gt=0,
             posted_date__isnull=False,
         )
@@ -214,11 +219,14 @@ class Command(BaseCommand):
                         "triggered": days > STALE_LISTING_THRESHOLD_DAYS,
                         "value": days,
                     }
+                # The area cap tells an apartment from a whole building. Land
+                # plots past it are ordinary, so land checks bedrooms only.
+                area = None if listing.property_type == "land" else listing.area_sqm
                 if listing.area_sqm is not None or listing.bedrooms is not None:
                     tripped = [
                         name
                         for name, value, cap in (
-                            ("area_sqm", listing.area_sqm, MAX_AREA_SQM),
+                            ("area_sqm", area, MAX_AREA_SQM),
                             ("bedrooms", listing.bedrooms, MAX_BEDROOMS),
                         )
                         if value is not None and value > cap

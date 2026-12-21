@@ -217,6 +217,27 @@ class ImplausibleDataRuleTests(TestCase):
             {"implausible_data": {"triggered": False, "value": []}},
         )
 
+    def test_land_over_the_area_cap_does_not_trigger(self):
+        # The cap separates an apartment from a whole building. A land plot
+        # past 500 m2 is ordinary, not a sign the listing is wrong.
+        listing = self._scored_listing(
+            "id7", property_type="land", area_sqm=Decimal("900")
+        )
+        self.assertFalse(listing.is_anomaly)
+        self.assertEqual(
+            listing.anomaly_reason,
+            {"implausible_data": {"triggered": False, "value": []}},
+        )
+
+    def test_land_still_checks_bedrooms(self):
+        listing = self._scored_listing(
+            "id8", property_type="land", area_sqm=Decimal("900"), bedrooms=11
+        )
+        self.assertEqual(
+            listing.anomaly_reason,
+            {"implausible_data": {"triggered": True, "value": ["bedrooms"]}},
+        )
+
     def test_row_with_neither_field_gets_no_entry(self):
         listing = self._scored_listing("id4", images=["a.jpg"])
         self.assertNotIn("implausible_data", listing.anomaly_reason)
@@ -389,6 +410,33 @@ class PredictionTests(TestCase):
 
     def test_skips_listing_past_the_training_bedroom_cap(self):
         listing = self._eligible("pr11", bedrooms=40)
+        _score()
+        listing.refresh_from_db()
+        self.assertIsNone(listing.predicted_price)
+        self.assertIsNone(listing.predicted_at)
+
+    def test_predicts_villa(self):
+        listing = self._eligible("pr13", property_type="villa")
+        _score()
+        listing.refresh_from_db()
+        self.assertIsNotNone(listing.predicted_price)
+
+    def test_skips_types_the_model_was_not_fit_on(self):
+        # The model only has a villa column, so a house or land row would be
+        # priced as an apartment and pool into the price_gap percentile.
+        for source_id, kind in (("pr14", "house"), ("pr15", "land")):
+            with self.subTest(kind=kind):
+                listing = self._eligible(source_id, property_type=kind)
+                _score()
+                listing.refresh_from_db()
+                self.assertIsNone(listing.predicted_price)
+                self.assertIsNone(listing.predicted_at)
+
+    def test_clears_old_prediction_on_a_house(self):
+        listing = self._eligible("pr16", property_type="house")
+        Listing.objects.filter(pk=listing.pk).update(
+            predicted_price=Decimal("5000000000"), predicted_at=timezone.now()
+        )
         _score()
         listing.refresh_from_db()
         self.assertIsNone(listing.predicted_price)
