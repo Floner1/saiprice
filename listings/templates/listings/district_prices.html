@@ -143,7 +143,7 @@
       <caption class="sr-only">Weekly median asking price per m², in triệu/m², newest week first</caption>
       <thead class="text-muted">
         <tr>
-          <th scope="col" rowspan="2" class="pb-3 pr-4 text-left align-bottom font-normal">Week of</th>
+          <th scope="col" rowspan="2" class="sticky left-0 bg-paper pb-3 pr-4 text-left align-bottom font-normal">Week of</th>
           {% for metric in trend.metrics %}<th scope="colgroup" colspan="{{ trend.lines|length }}" class="pt-2 pl-4 pr-2 border-l border-line text-center font-medium text-ink">{{ metric }}</th>{% endfor %}
         </tr>
         <tr class="border-b border-line">
@@ -152,8 +152,8 @@
       </thead>
       <tbody>
         {% for row in trend.rows %}
-        <tr class="even:bg-zebra">
-          <th scope="row" class="py-3 pr-4 text-left font-normal">{{ row.week|date:"d/m/Y" }}{% if row.after_gap %}<svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" class="ml-2 inline h-3 w-3 text-ink"><circle cx="8" cy="8" r="5"/></svg><span class="sr-only">, first week after a crawl gap</span>{% endif %}</th>
+        <tr class="bg-paper even:bg-zebra">
+          <th scope="row" class="sticky left-0 bg-inherit py-3 pr-4 text-left font-normal">{{ row.week|date:"d/m/Y" }}{% if row.after_gap %}<svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" class="ml-2 inline h-3 w-3 text-ink"><circle cx="8" cy="8" r="5"/></svg><span class="sr-only">, first week after a crawl gap</span>{% endif %}</th>
           {% if row.gap %}
           <td colspan="{{ trend.span }}" class="py-3 pl-4 border-l border-line text-center text-muted">Crawl gaps that week, no figures</td>
           {% else %}
