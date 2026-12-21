@@ -36,7 +36,7 @@
     <span class="w-16 shrink-0 text-right">Listings</span>
   </div>
   <ul>
-    {% for row in districts %}
+    {% for row in bars %}
     <li class="py-2 border-b border-line text-base"
         title="{{ row.district }}: median {{ row.median_price_per_sqm|floatformat:'0g' }} VND per m², middle half {{ row.p25_price_per_sqm|floatformat:'0g' }} to {{ row.p75_price_per_sqm|floatformat:'0g' }}, {{ row.distinct_count }} listings ({{ row.listing_count }} with reposts)">
       <span class="sr-only">{{ row.district }}: median {{ row.median_million|floatformat:1 }} triệu/m², middle half {{ row.p25_million|floatformat:0 }} to {{ row.p75_million|floatformat:0 }}, {{ row.distinct_count }} listings</span>
@@ -51,7 +51,7 @@
     {% endfor %}
   </ul>
 
-  {% if thin_districts %}
+  {% if thin_districts and not compare_clear %}
   <h3 class="text-base mt-6 mb-1">Under {{ min_summary_n }} listings</h3>
   <p class="text-base text-muted mb-2">Too few for a median worth printing, so only the count is shown.</p>
   <ul class="text-base">
@@ -103,5 +103,72 @@
   </details>
 </section>
 {% endif %}
+
+<section id="trend" class="mt-12">
+  <h2 class="text-xl mb-1">Weekly trend</h2>
+  <p class="text-base text-muted mb-4">
+    Median asking price per m² of alonhadat.com.vn listings, by the week they
+    first appeared, in triệu/m². Weeks start on Monday. The All districts line
+    pools every district, so it shifts with the mix of districts listed that
+    week as well as with prices.
+  </p>
+  <form method="get" action="#trend" class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:gap-4">
+    {% if compare_clear %}<input type="hidden" name="a" value="{{ compare.a }}"><input type="hidden" name="b" value="{{ compare.b }}">{% endif %}
+    <label class="relative block text-lg sm:flex-1"><span class="block text-sm text-muted">Type</span><select name="type" class="w-full cursor-pointer appearance-none border-b-2 border-accent bg-transparent py-3 pr-6 *:bg-card *:text-ink">{% for value, label in trend.types %}<option value="{{ value }}"{% if value == trend.type %} selected{% endif %}>{{ label|capfirst }}</option>{% endfor %}</select><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="pointer-events-none absolute right-0 bottom-3.5 h-5 w-5 text-accent"><path d="M4 6l4 4 4-4"/></svg></label>
+    {% for field, label, value in trend.pickers %}
+    <label class="relative block text-lg sm:flex-1"><span class="block text-sm text-muted">{{ label }}</span><select name="{{ field }}" class="w-full cursor-pointer appearance-none border-b-2 border-accent bg-transparent py-3 pr-6 *:bg-card *:text-ink"><option value="">No district</option><option value="{{ trend.all_districts }}"{% if value == trend.all_districts %} selected{% endif %}>{{ trend.all_districts }}</option>{% for name in trend.districts %}<option value="{{ name }}"{% if name == value %} selected{% endif %}>{{ name }}{% if name not in trend.ready %} (not enough data){% endif %}</option>{% endfor %}</select><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="pointer-events-none absolute right-0 bottom-3.5 h-5 w-5 text-accent"><path d="M4 6l4 4 4-4"/></svg></label>
+    {% endfor %}
+    <button type="submit" class="cursor-pointer self-start sm:self-end border-b-2 border-transparent py-3 text-lg font-medium text-muted transition-colors duration-300 hover:text-accent motion-reduce:transition-none">Filter</button>
+  </form>
+
+  {% if trend.wide %}
+  <div class="max-w-md sm:hidden">{% include "listings/_trend_chart.html" with chart=trend.narrow title=trend.title text="text-sm" %}</div>
+  <div class="hidden sm:block">{% include "listings/_trend_chart.html" with chart=trend.wide title=trend.title %}</div>
+  {% else %}
+  <p class="text-base text-muted">{% if trend.picked or not trend.districts %}Not enough data for a weekly trend yet.{% else %}Pick a district or All districts to see its weekly trend.{% endif %}</p>
+  {% endif %}
+  {% for name in trend.thin %}
+  <p class="text-base mt-2">{{ name }}: not enough data. A line needs {{ trend.min_weeks }} weeks with {{ min_summary_n }} or more listings.</p>
+  {% endfor %}
+  {% if trend.wide %}
+  <p class="text-base text-muted mt-3">
+    A dotted join crosses weeks with no point, and the table says why each is
+    hidden. A hollow marker is a week right after a crawl gap. It includes
+    listings first seen in the gap.{% if trend.dashed %} The compared
+    district is dashed.{% endif %}
+  </p>
+
+  <div class="overflow-x-auto mt-6">
+    <table class="w-full tabular-nums whitespace-nowrap text-base">
+      <caption class="sr-only">Weekly median asking price per m², in triệu/m², newest week first</caption>
+      <thead class="text-muted">
+        <tr>
+          <th scope="col" rowspan="2" class="pb-3 pr-4 text-left align-bottom font-normal">Week of</th>
+          {% for metric in trend.metrics %}<th scope="colgroup" colspan="{{ trend.lines|length }}" class="pt-2 pl-4 pr-2 border-l border-line text-center font-medium text-ink">{{ metric }}</th>{% endfor %}
+        </tr>
+        <tr class="border-b border-line">
+          {% for metric in trend.metrics %}{% for line in trend.lines %}<th scope="col" class="pb-3 {% if forloop.first %}pl-4 border-l border-line{% else %}pl-2{% endif %} pr-2 whitespace-normal text-balance text-sm text-center align-bottom font-normal">{{ line.heading }}</th>{% endfor %}{% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in trend.rows %}
+        <tr class="even:bg-zebra">
+          <th scope="row" class="py-3 pr-4 text-left font-normal">{{ row.week|date:"d/m/Y" }}{% if row.after_gap %}<svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" class="ml-2 inline h-3 w-3 text-ink"><circle cx="8" cy="8" r="5"/></svg><span class="sr-only">, first week after a crawl gap</span>{% endif %}</th>
+          {% if row.gap %}
+          <td colspan="{{ trend.span }}" class="py-3 pl-4 border-l border-line text-center text-muted">Crawl gaps that week, no figures</td>
+          {% else %}
+          {% for cell in row.cells %}<td class="py-3 {% if forloop.first %}pl-4 border-l border-line{% else %}pl-2{% endif %} pr-2 text-center{% if cell.hidden %} text-muted{% endif %}">{% if cell.hidden %}-{% else %}{{ cell.median|floatformat:1 }}{% endif %}</td>{% endfor %}
+          {% for cell in row.cells %}<td class="py-3 {% if forloop.first %}pl-4 border-l border-line{% else %}pl-2{% endif %} pr-2 text-center{% if cell.hidden %} text-muted{% endif %}">{% if cell.hidden %}-{% else %}{{ cell.p25|floatformat:0 }}–{{ cell.p75|floatformat:0 }}{% endif %}</td>{% endfor %}
+          {% for cell in row.cells %}<td class="py-3 {% if forloop.first %}pl-4 border-l border-line{% else %}pl-2{% endif %} pr-2 text-center{% if cell.hidden %} text-muted{% endif %}">{{ cell.count }}</td>{% endfor %}
+          {% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="text-base text-muted mt-2"><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" class="mr-2 inline h-3 w-3 text-ink"><circle cx="8" cy="8" r="5"/></svg>First week after a crawl gap. It includes listings first seen in the gap.</p>
+  <p class="text-base text-muted mt-1">Median and middle half are in triệu/m². Middle half is the 25th to 75th percentile, rounded to whole triệu. Listings counts each unit once: copies at the same price and area in one district count as one. A dash means fewer than {{ min_summary_n }} listings that week, too few for a median.</p>
+  {% endif %}
+</section>
 </div>
 {% endblock %}

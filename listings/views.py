@@ -11,7 +11,16 @@ from django.utils import timezone
 from django.views.generic import DetailView, ListView, TemplateView
 
 from listings.analytics import accuracy_trend, bar_max, recent_runs, scrapes_per_day
-from listings.district_analytics import FRESH_DAYS, PUBLIC_SOURCES, dashboard as district_dashboard
+from listings.district_analytics import (
+    ALL_DISTRICTS,
+    CRAWL_GAPS,
+    FRESH_DAYS,
+    MIN_VISIBLE_WEEKS,
+    PUBLIC_SOURCES,
+    dashboard as district_dashboard,
+    trend_chart,
+    weekly_trend,
+)
 from listings.models import Listing, ScoringRun, ScrapeRun
 from listings.office_analytics import dashboard as office_dashboard
 
@@ -266,10 +275,95 @@ class OfficeDashboardView(TemplateView):
 
 class DistrictPricesView(TemplateView):
     template_name = "listings/district_prices.html"
+    # alonhadat alone: sources never pool, and homedy is too thin for weekly points.
+    trend_source = "alonhadat"
+    trend_types = ("apartment", "house", "land", "villa")
 
     def get_context_data(self, **kwargs):
         data = district_dashboard()
-        data["compare"] = _comparison(
-            data["districts"], "district", "median_million", self.request.GET
-        )
+        params = self.request.GET
+        compare = data["compare"] = _comparison(data["districts"], "district", "median_million", params)
+        data["districts"] = data["bars"] = sorted(data["districts"], key=lambda r: district_order(r["district"]))
+        if compare and params.get("a") and params.get("b"):
+            data["bars"] = [r for r in data["districts"] if r["district"] in (compare["a"], compare["b"])]
+            rest = params.copy()
+            rest["a"] = rest["b"] = ""
+            data["compare_clear"] = f"{self.request.path}?{rest.urlencode()}#compare"
+        elif compare and ("a" in params or "b" in params):
+            # Cleared (?a=&b=): both pickers start on "Choose district".
+            # A fresh load has neither key and keeps the dearest-cheapest headline.
+            compare["unpicked"] = True
+            compare["pickers"] = [(field, "", label) for field, _, label in compare["pickers"]]
+        data["trend"] = self.trend(params)
         return {**super().get_context_data(**kwargs), **data}
+
+    def trend(self, params):
+        """The weekly chart: up to two lines, each a district or All districts.
+
+        A type is offered once its citywide line has a visible week. With no
+        picks in the URL the chart shows the district with the most visible
+        weeks beside All districts. An empty slot draws nothing, and an
+        unknown or repeated pick is dropped, never echoed back.
+        """
+        trends = {t: weekly_trend(self.trend_source, t) for t in self.trend_types}
+        offered = [t for t in self.trend_types if trends[t]["citywide"] and trends[t]["citywide"]["visible"]]
+        offered = offered or ["apartment"]
+        labels = dict(Listing.PROPERTY_TYPE_CHOICES)
+        picked_type = params.get("type") if params.get("type") in offered else offered[0]
+        trend = trends[picked_type]
+        districts = [d["district"] for d in trend["districts"]]
+        by_name = {d["district"]: d for d in trend["districts"]}
+        if trend["citywide"]:
+            by_name[ALL_DISTRICTS] = trend["citywide"]
+        ready = [d["district"] for d in trend["districts"] if d["visible"] >= MIN_VISIBLE_WEEKS]
+        if "first" in params or "second" in params:
+            slots = [params.get("first", ""), params.get("second", "")]
+        else:
+            slots = [ready[0], ALL_DISTRICTS] if ready else [ALL_DISTRICTS, ""]
+        slots = [s if s in by_name else "" for s in slots]
+        if slots[1] == slots[0]:
+            slots[1] = ""
+
+        lines, thin = [], []
+        district_styles = iter(("first", "second"))
+        for name in filter(None, slots):
+            s = by_name[name]
+            style = "city" if name == ALL_DISTRICTS else next(district_styles)
+            if s["visible"] >= MIN_VISIBLE_WEEKS:
+                # A no-break space keeps "Quận 5" whole when a narrow table header wraps.
+                heading = re.sub(r" (?=\d+$)", "\u00a0", s["district"])
+                lines.append({"label": s["district"], "heading": heading, "style": style, "points": s["points"]})
+            else:
+                thin.append(s["district"])
+
+        weeks = trend["weeks"]
+        rows = []
+        for i in reversed(range(len(weeks))):
+            city = trend["citywide"]["points"][i]
+            gap = city["hidden"] == CRAWL_GAPS
+            rows.append({
+                "week": weeks[i], "gap": gap, "after_gap": city["after_gap"] and not gap,
+                "cells": [line["points"][i] for line in lines],
+            })
+        return {
+            "types": [(t, labels[t]) for t in offered],
+            "type": picked_type,
+            "districts": sorted(districts, key=district_order),
+            "all_districts": ALL_DISTRICTS,
+            "pickers": [("first", "District", slots[0]), ("second", "Compare with", slots[1])],
+            "picked": any(slots),
+            "dashed": any(line["style"] == "second" for line in lines),
+            "lines": lines,
+            "thin": thin,
+            "ready": sorted(ready, key=district_order),
+            "rows": rows,
+            "narrow": trend_chart(weeks, lines, width=340, height=276, right=132, text=14),
+            "wide": trend_chart(weeks, lines, width=640, height=336, right=136, text=12),
+            "min_weeks": MIN_VISIBLE_WEEKS,
+            "metrics": ("Median", "Middle half", "Listings"),
+            "span": 3 * len(lines),
+            "title": (
+                f"Weekly median asking price per m², {labels[picked_type]} listings on alonhadat.com.vn, "
+                f"in triệu: {', '.join(line['label'] for line in lines)}"
+            ),
+        }

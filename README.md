@@ -12,7 +12,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for how the pipeline, model and web app f
 
 - `/` landing page with a short walkthrough
 - `/listings/` filterable listings, with a detail page for each
-- `/districts/` median asking price per m² by district
+- `/districts/` median asking price per m² by district, and a weekly trend of new alonhadat listings
 - `/offices/` asking office rents by grade and district, from maisonoffice.vn
 - `/health/` scraper and scoring run history, staff only
 - `/terms/` and `/privacy/`
@@ -24,7 +24,7 @@ In development. Build started July 2026.
 
 | Stage | Status |
 |---|---|
-| Scraper (alonhadat.com.vn, primary) | Runs on a local schedule. Searches apartments, houses and villas for sale. The house search has never returned a listing, and the villa search has not returned a new one since 10/11/2026. Crawls are often partial, see Limits. |
+| Scraper (alonhadat.com.vn, primary) | Runs on a local schedule. Searches apartments, houses and villas for sale. Crawls are often partial, see Limits. |
 | Scraper (homedy.com, secondary) | Runs on the same schedule, first 10 search pages of apartments for sale. Feeds the district medians on `/districts/`. Hidden from the listing pages and the API. Never delists. |
 | Scraper (batdongsan.com.vn) | Manual fallback only, Cloudflare blocks automation |
 | Scraper (maisonoffice.vn, offices) | `scrape_offices`. Feeds `/offices/`. |
@@ -39,7 +39,7 @@ In development. Build started July 2026.
 
 - Every price is an asking price from a public listing, not a sale price. The schema has no sale price.
 - The estimate is a typical asking price for a listing's size and district, built from other listings' asking prices. It is not a valuation. It has no signal for condition, alley access, legal status, floor or view.
-- The live model was fit on 19/12/2026 on 2,103 listings and tested on 526. On that one test split, half of the estimates were within 20.4% of the asking price and half were further off. That is below the 22.0% average over 20 splits in the next line.
+- The live model was fit on 19/12/2026 on 2,103 listings and tested on 526. On that one test split, half of the estimates were within 20.4% of the asking price and half were further off. That is below the 22.0% average from 20 repeated splits.
 - On 20 repeated random splits of 2,629 cleaned listings, the model's median error averaged 22.0%, against 23.8% for a flat district median price per m2 times area. The model beat the flat figure in 18 of 20 splits. These figures were measured on 19/12/2026 with the same training setup as the live model. They measure distance from other listings' asking prices, not property value.
 - The live model's training split held 52 villas, and the cleaned set holds no house. The model has a villa input. It prices a house as an apartment of the same size in the same district. Villa and house estimates rest on few listings.
 - On 19/12/2026 the rule for choosing between the two candidate models changed from lowest RMSE in VND to lowest median error on the held-out split. A retrain that day picked linear regression on RMSE, because a few very large listings dominate that figure. The random forest had the lower median error on that split and on 20 of 20 repeated splits. The new rule came after that run, and the model file from that run was never shipped.
@@ -49,6 +49,7 @@ In development. Build started July 2026.
 - homedy.com is scraped for apartments for sale only, first 10 search pages. Those rows feed the `/districts/` medians. They never appear on the listing pages or the API, and they never delist.
 - Listings are matched on source and id only, so the same flat posted twice appears as separate rows. The `/districts/` medians count rows with the same price, area and district once.
 - homedy posted dates are approximate. They come from text like "2 ngày trước" (2 days ago), so a "2 tuần trước" listing is dated 14 days back.
+- The weekly trend on `/districts/` counts each alonhadat listing once, in the week it was first seen, at its first price per m². About 70 new apartments a week came in across the city (measured 21/12/2026), so most districts rarely reach the 10 listings a point needs. Only districts with 4 such weeks get a line. A week with fewer than 4 good crawl days is hidden, and the week after it includes listings first seen in the gap. The All districts line pools every district, so a week heavy in cheap outer districts reads lower with no price moving.
 - `/districts/` medians cover apartments for sale seen in the last 30 days. Apartments under 10 triệu per m² are left out as likely rents or mistyped prices. A day the crawl is blocked still gets a snapshot, built from rows seen in the previous 30 days, so it repeats earlier figures. The first snapshot is dated 14/11/2026.
 
 ## How it works
@@ -113,7 +114,7 @@ Public pages show no agent name and no phone number. SaiPrice does not store age
 - Python: `requests` + `beautifulsoup4` for scraping, `scikit-learn` (random forest, trained offline and committed as `model.pkl`) for the price model
 - PostgreSQL
 - Django 5.2 + Django REST Framework + `django-filter`
-- Django templates + Tailwind CSS 4 via `django-tailwind-cli` (standalone binary, no Node.js/npm) for the dashboard. Chart.js only if trend charts ship (stretch)
+- Django templates + Tailwind CSS 4 via `django-tailwind-cli` (standalone binary, no Node.js/npm) for the dashboard. Charts are inline SVG drawn by the templates, with no chart library
 - Render for deployment
 
 ## Setup
@@ -147,7 +148,7 @@ DB_HOST=...
 DB_PORT=...
 ```
 
-`SECRET_KEY` has no default, so Django won't start without it. `.env.example` has a one-liner to generate one. A local `.env` needs `DEBUG=True`: `DEBUG` defaults to `False`, and with `ALLOWED_HOSTS` empty `runserver` refuses to start. The deploy-hardening variables in `.env.example` default to off, which is right for local development. Leave `ADMIN_URL` unset, a test checks its default.
+`SECRET_KEY` has no default, so Django won't start without it. `.env.example` has a one-liner to generate one. A local `.env` needs `DEBUG=True`: `DEBUG` defaults to `False`, and with `ALLOWED_HOSTS` empty `runserver` refuses to start. The deploy-hardening variables in `.env.example` default to off, which is right for local development. Leave `ADMIN_URL` unset, because a test checks its default.
 
 Then, in this order:
 
@@ -186,12 +187,13 @@ The database starts empty. Scraping is not part of setup: ask the owner before r
 2. `score_listings`
 3. `scrape_listings --source homedy --pages 10`
 4. `snapshot_districts`
+5. `scrape_offices`, Mondays only. A missed Monday skips that week.
 
 Windows Task Scheduler runs it on a local schedule. The schedule lives in Task Scheduler, not in the repo. The script changes to its own folder on line 1, so it must stay in the project root, and it expects `venv\` and `scraper_run_reports\` to exist there.
 
 ## Contributing and contact
 
-Contributions come by fork and pull request. [CONTRIBUTING.md](CONTRIBUTING.md) has the rules, including the ones on live scraping and on `model.pkl`. The code is under the MIT License. Support: saipricesupport@gmail.com, the address shown in the site footer.
+Contributions come by fork and pull request. [CONTRIBUTING.md](CONTRIBUTING.md) has the rules, including the ones on live scraping and on `model.pkl`. Support: saipricesupport@gmail.com, the address shown in the site footer.
 
 ## License
 

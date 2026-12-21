@@ -108,7 +108,7 @@ Out of scope on purpose:
 - A request that is answered and not retried is followed by a random 1 to 3 second sleep. Random spacing avoids an even-interval fingerprint.
 - Two responses count as a bot wall and return `bot_challenge` with no retry. One is alonhadat's 200 redirect to `/xac-thuc-nguoi-dung.html`. The other is any response with Cloudflare's `cf-mitigated: challenge` header, which arrives as a 403 or 503 and would otherwise read as an HTTP error or a retryable 5xx.
 
-The client never tries to solve a challenge. If a site blocks automated traffic, that source is dropped, not fought. That is why batdongsan.com.vn is not an automated source. Cloudflare blocks it on every navigation.
+The client never tries to solve a challenge. If a site blocks automated traffic, SaiPrice drops that source rather than working around the block. That is why batdongsan.com.vn is not an automated source. Cloudflare blocks it on every navigation.
 
 ### Crawl loop
 
@@ -150,7 +150,7 @@ A sweep is the most destructive thing the scraper does, so it refuses to run whe
 - `listings_seen` is zero.
 - `listings_seen` is under half of the previous finished run for the same source.
 
-An LDP 404 does **not** delist. Every LDP URL comes from an SRP card in the same run, so the SRP just asserted the listing is live. It is counted as `ldp_404` and the row retries next run.
+An LDP 404 does **not** delist. Every LDP URL comes from an SRP card in the same run, so that run's search page shows the listing as live. It is counted as `ldp_404` and the row retries next run.
 
 ### Run tracking
 
@@ -187,7 +187,7 @@ Each run writes a `ScrapeRun`. `status_counts` is a dict of failure code to coun
 
 The price-gap cutoff is a percentile recomputed each run, not a fixed percentage. A fixed value would hard-code an accuracy figure nobody has measured.
 
-`anomaly_reason` holds one key per rule that actually ran. A rule that could not run is absent, not written as `triggered: false`. For `low_photos`, null `images` means "never parsed" and `[]` means "parsed, zero photos". Only `[]` counts as a photo count.
+`anomaly_reason` holds one key per rule that ran. A rule that could not run is absent, not written as `triggered: false`. For `low_photos`, null `images` means "never parsed" and `[]` means "parsed, zero photos". Only `[]` counts as a photo count.
 
 A model failure must not wipe stored predictions. An empty prediction set means either "nothing qualified" or "the model failed". Only the first clears old values.
 
@@ -214,8 +214,10 @@ The model estimates an expected asking price from other listings' asking prices.
 - **Apartment floor.** Apartments under 10 triệu per m² are left out of the medians as likely monthly rents filed as sales, down-payment teasers or prices typed without their decimal. The rows stay in the database and on the listing pages. The floor is apartments only, because outer-district land and houses can sit under it for real.
 - **Reposts.** Rows with the same price and area in one district and type count once. `listing_count` keeps every row, `distinct_count` and every median use the collapsed set.
 - **Thin districts.** Under `MIN_SUMMARY_N` (10) distinct rows, quartiles are null and the page shows a count, never a median.
-- **The page** is computed live from `Listing`, apartments only. Villas are left out because their price per m² is not comparable with an apartment's.
+- **The page** is computed live from `Listing`, apartments only. Villas are left out because their price per m² is not comparable with an apartment's. The bars run in district order, the same as the pickers. Comparing two districts narrows the bars to those two. Clear brings back the full list and sets both pickers to "Choose district".
 - **Snapshots.** `DistrictSnapshot` is unique on `(snapshot_date, source_site, district, property_type)` and stores every sale property type, not only apartments. Each source gets its own rows, so adding a source never moves another's series. The date is the Ho Chi Minh City calendar day, not the server's UTC day. A rerun on the same day replaces that day's rows for that source.
+- **Weekly trend.** `weekly_trend` groups alonhadat sale listings by the Monday-start week, in Ho Chi Minh City time, of their first `PriceHistory` row, at that row's price per m². Each source and type is its own series, never pooled. It keeps the medians' filters, apartment floor and repost rule, but has no freshness window: a listing counts in the week it appeared, whatever happened later. It drops the first crawl's backlog, which is the first week with listings and then each following week above twice the median weekly count. A good day has a finished run that saw listings, at least half as many as the prior finished run, and logged no bot-challenge code. A week with fewer than 4 good days is hidden as a crawl gap, and the week after it is drawn hollow. A point needs 10 distinct listings, and a district needs 4 visible weeks for a line. The unfinished week is left out.
+- **Trend chart.** The page draws up to two lines as inline SVG. Each picker takes a district or All districts, and "No district" draws nothing. With no picks in the URL it shows the district with the most visible weeks beside All districts. A second district is dashed. A thin dotted join crosses hidden weeks so a sparse district still reads as a line. Both axes are drawn and named. Hovering a dot shows its week, median, middle half and count, and what a hollow dot means. The hover cards are CSS only, so touch and keyboard readers rely on the table under the chart, which holds the same numbers. The table groups its columns by figure (median, middle half, listings), with one column per line under each, so districts sit side by side. It marks the week after a gap with a hollow circle, shows a crawl-gap week as one muted line, and puts a dash where a line has under 10 listings.
 - **Blocked days.** A blocked crawl stamps no `last_seen_at`, so the 30-day window still holds the earlier rows. That day's snapshot and the live page repeat earlier figures. A day the machine is off has no snapshot at all, and nothing backfills it.
 
 ## Web layer
@@ -224,7 +226,7 @@ Routes: `/` (list with filters and search), `/listing/<id>/`, `/districts/`, `/o
 
 - The list and detail pages and the API filter on `PUBLIC_SOURCES`. `/districts/` uses `MARKET_SOURCES`. `/health/` is staff only and lists every source's runs.
 - `/health/` charts scrape and scoring runs from `analytics.py`, so a broken parser shows up as a drop in listings seen or a spike in errors.
-- `/districts/` is the median asking price per m² by district, backed by `district_analytics.py`.
+- `/districts/` is the median asking price per m² by district and a weekly trend chart, backed by `district_analytics.py`.
 - `/offices/` is the office rent view, backed by `office_analytics.py`.
 - The API is Django REST Framework with `django-filter`, 20 per page. `AnonRateThrottle` limits anonymous clients to 60 requests per hour, then returns HTTP 429. The count lives in the default local-memory cache, so each server process keeps its own. The output has no `agent` field, and `agent` is not a filter.
 - Access: there are no user accounts, so the Django admin is the only login. The pages and the API are open.
@@ -236,12 +238,13 @@ Routes: `/` (list with filters and search), `/listing/<id>/`, `/districts/`, `/o
 
 The web app runs on Render's free tier in the Singapore region at saiprice.onrender.com. Its database is a copy of the local Postgres, refreshed with pg_dump and restore. The pipeline stays on a local Windows machine.
 
-`run_scraper.ps1` runs four steps in order, with all output streams appended to one timestamped report:
+`run_scraper.ps1` runs five steps in order, with all output streams appended to one timestamped report:
 
 1. `scrape_listings --source alonhadat`
 2. `score_listings`
 3. `scrape_listings --source homedy --pages 10`
 4. `snapshot_districts`
+5. `scrape_offices`, Mondays only. A missed Monday skips that week.
 
 Windows Task Scheduler fires it daily. The scraper stays local because it already works that way and moving it adds schedule risk for no gain. Run monitoring through `ScrapeRun` is the same either way.
 
