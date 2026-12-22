@@ -8,17 +8,12 @@ from requests.exceptions import ConnectionError, HTTPError, Timeout
 
 logger = logging.getLogger(__name__)
 
-# Headers proven live on alonhadat/homedy 2026-07-10 via test_scrape_targets.py:
-# a realistic desktop UA + vi-VN Accept-Language, nothing
-# beyond that -- no stealth, no challenge-solving. The old batdongsan Referer
-# is gone with the batdongsan crawler itself (Cloudflare-dead).
+# Every site is told who is asking, with a link to the code. A site that wants
+# to block the scraper can, and the scraper does not pose as a browser.
 session = requests.Session()
 session.headers.update(
     {
-        "User-Agent": (
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-            "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
-        ),
+        "User-Agent": "SaiPriceBot/1.0 (+https://github.com/Floner1/saiprice)",
         "Accept-Language": "vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7",
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
     }
@@ -31,15 +26,9 @@ HTTP_404 = "http_404"
 HTTP_ERROR = "http_error"
 RATE_LIMITED = "rate_limited"
 
-# Per-host overrides. A host not listed here gets the session defaults and the
-# 429 retry, so alonhadat's requests are exactly what they were. homedy is told
-# who is asking, and is never asked twice after it says slow down.
-SITES = {
-    "homedy.com": {
-        "headers": {"User-Agent": "SaiPriceBot/1.0 (+https://github.com/Floner1/saiprice)"},
-        "retry_429": False,
-    },
-}
+# Per-host overrides. A host not listed here gets the 429 retry. homedy is
+# never asked twice after it says slow down.
+SITES = {"homedy.com": {"retry_429": False}}
 
 
 def fetch(url):
@@ -50,11 +39,10 @@ def fetch(url):
     different operational facts and used to be one indistinguishable None.
     """
     site = SITES.get(urlparse(url).hostname, {})
-    extra = {"headers": site["headers"]} if "headers" in site else {}
     reason = None
     for attempt in range(3):
         try:
-            response = session.get(url, timeout=10, **extra)
+            response = session.get(url, timeout=10)
         except (Timeout, ConnectionError, HTTPError) as exc:
             reason = f"{type(exc).__name__}: {exc}"
             time.sleep(2**attempt * 2)

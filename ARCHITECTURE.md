@@ -101,11 +101,11 @@ Out of scope on purpose:
 
 `client.fetch` returns `(response, error_code)`. Failures are named, not collapsed into `None`, so a bot wall, a timeout and a dead URL show up as different things.
 
-- One shared session sends a desktop browser User-Agent, a `vi-VN` Accept-Language and a standard Accept header.
-- `SITES` holds per-host overrides. A host not listed gets the session defaults. homedy.com is the only entry. It gets its own User-Agent, `SaiPriceBot/1.0` with the repo URL, so the site can see who is asking.
+- One shared session sends the same User-Agent to every site, `SaiPriceBot/1.0` with the repo URL, so each site can see who is asking. It also sends a `vi-VN` Accept-Language and a standard Accept header.
+- `SITES` holds per-host overrides. homedy.com is the only entry, and its only override turns off the 429 retry.
 - Transient errors (timeout, connection, 5xx) retry three times with backoff of 2, 4 and 8 seconds.
 - A 429 on alonhadat is retried the same way, honoring `Retry-After` when present. After the third failed try it returns `fetch_gave_up`, like any other transient error. That ends one root, not the run, so the crawl moves on to the next root. A 429 on homedy is never retried. The first one returns `rate_limited` and logs the `Retry-After` value, and `rate_limited` ends the whole run.
-- A request that is answered and not retried is followed by a random 1 to 3 second sleep. Random spacing avoids an even-interval fingerprint.
+- A request that is answered and not retried is followed by a random 1 to 3 second sleep. The pause keeps the load on each site low.
 - Two responses count as a bot wall and return `bot_challenge` with no retry. One is alonhadat's 200 redirect to `/xac-thuc-nguoi-dung.html`. The other is any response with Cloudflare's `cf-mitigated: challenge` header, which arrives as a 403 or 503 and would otherwise read as an HTTP error or a retryable 5xx.
 
 The client never tries to solve a challenge. If a site blocks automated traffic, SaiPrice drops that source rather than working around the block. That is why batdongsan.com.vn is not an automated source. Cloudflare blocks it on every navigation.

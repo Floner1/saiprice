@@ -12,7 +12,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for how the pipeline, model and web app f
 
 - `/` landing page with a short walkthrough
 - `/listings/` filterable listings, with a detail page for each
-- `/districts/` median asking price per m² by district, and a weekly trend of new alonhadat listings
+- `/districts/` median apartment asking price per m² by district, and a weekly trend of new alonhadat apartments
 - `/offices/` asking office rents by grade and district, from maisonoffice.vn
 - `/health/` scraper and scoring run history, staff only
 - `/terms/` and `/privacy/`
@@ -27,10 +27,10 @@ In development. Build started July 2026.
 | Scraper (alonhadat.com.vn, primary) | Runs on a local schedule. Searches apartments, houses, villas and project land for sale. Crawls are often partial, see Limits. |
 | Scraper (homedy.com, secondary) | Runs on the same schedule, first 10 search pages of apartments for sale. Feeds the district medians on `/districts/`. Hidden from the listing pages and the API. Never delists. |
 | Scraper (batdongsan.com.vn) | Manual fallback only, Cloudflare blocks automation |
-| Scraper (maisonoffice.vn, offices) | `scrape_offices`. Feeds `/offices/`. |
+| Scraper (maisonoffice.vn, offices) | `scrape_offices`. Runs on the same schedule, Mondays only. Feeds `/offices/`. |
 | Database (Postgres) | Live: `Listing`, `Agent`, `PriceHistory`, `ScrapeRun`, `ScoringRun`, `DistrictSnapshot`, `OfficeBuilding`, `OfficeRentHistory` |
 | Django backend + API | `GET /api/listings/` and `GET /api/listings/<id>/` live, alonhadat listings only |
-| Frontend dashboard | Listing list with filters (district, property type, price, search), detail page, `/districts/`, `/offices/` live, `/health/` for staff only (Tailwind, paginated) |
+| Frontend dashboard | Listing list with filters (district, property type, flags, price, price changed, search), detail page, `/districts/`, `/offices/` live, `/health/` for staff only (Tailwind, paginated) |
 | ML price model | Trained (random forest, log-price target). `predicted_price` set on active alonhadat apartments and villas for sale by `score_listings` |
 | Deployment (Render) | Live |
 | Research writeup | Not started |
@@ -52,7 +52,7 @@ In development. Build started July 2026.
 - "New listings this week" on the landing page counts listings first seen in the last 7 days and at least one day after the first listing of their property type, which keeps a type's first crawl out of the count. It goes by when SaiPrice first saw a listing, not when it was posted. An older listing that earlier crawls missed counts as new when it turns up, and so does the backlog when a type comes back after a break.
 - Listings are matched on source and id only, so the same flat posted twice appears as separate rows. The `/districts/` medians count rows with the same price, area and district once.
 - homedy posted dates are approximate. They come from text like "2 ngày trước" (2 days ago), so a "2 tuần trước" listing is dated 14 days back.
-- The weekly trend on `/districts/` counts each alonhadat listing once, in the week it was first seen, at its first price per m². About 70 new apartments a week came in across the city (measured 21/12/2026), so most districts rarely reach the 10 listings a point needs. Only districts with 4 such weeks get a line. A week with fewer than 4 good crawl days is hidden, and the week after it includes listings first seen in the gap. The All districts line pools every district, so a week heavy in cheap outer districts reads lower with no price moving.
+- The weekly trend on `/districts/` counts each alonhadat apartment once, in the week it was first seen, at its first price per m². About 70 new apartments a week came in across the city (measured 21/12/2026), so most districts rarely reach the 10 listings a point needs. Only districts with 4 such weeks get a line. A week with fewer than 4 good crawl days is hidden, and the week after it includes listings first seen in the gap. The All districts line pools every district, so a week heavy in cheap outer districts reads lower with no price moving.
 - `/districts/` medians cover apartments for sale seen in the last 30 days. Apartments under 10 triệu per m² are left out as likely rents or mistyped prices. A day the crawl is blocked still gets a snapshot, built from rows seen in the previous 30 days, so it repeats earlier figures. The first snapshot is dated 14/11/2026.
 
 ## How it works
@@ -77,9 +77,9 @@ In development. Build started July 2026.
 
 Anonymous requests are limited to 60 per hour. Past that the API returns HTTP 429. The output has no `agent` field.
 
-Filters: `district`, `property_type`, `listing_intent`, `min_price`, `max_price`, `min_area`, `max_area`, `is_anomaly`, `district_id`.
+Filters: `district`, `property_type`, `listing_intent`, `min_price`, `max_price`, `min_area`, `max_area`, `is_anomaly`, `district_id`. alonhadat gives no district id, so `district_id` matches nothing today. Use `district`.
 
-Orderable by any field, `?ordering=price` or `?ordering=-price`, plus `?sort_by=days_on_market` (or `-days_on_market`) for the one computed field the ordering filter can't reach directly.
+Orderable by any stored field, `?ordering=price` or `?ordering=-price`. For the computed days on market, use `?sort_by=days_on_market` (or `-days_on_market`). `price_display` is not orderable, so order by `price`.
 
 `GET /api/listings/<id>/`: single listing detail, active alonhadat listings only.
 

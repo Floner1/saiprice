@@ -1131,10 +1131,6 @@ class SweepZeroSeenGuardTests(TestCase):
         self.assertTrue(live.is_active)
 
 
-CHROME_UA = (
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-    "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
-)
 BOT_UA = "SaiPriceBot/1.0 (+https://github.com/Floner1/saiprice)"
 
 
@@ -1143,11 +1139,12 @@ def _sent(status_code=200, url="https://alonhadat.com.vn/x-1.html", headers=None
 
 
 class FetchPerSiteTests(SimpleTestCase):
-    """fetch() runs the daily alonhadat crawl, so alonhadat's side is pinned
-    byte for byte: same call, same outgoing headers, same 429 retry."""
+    """fetch() sends one identity to every host. Only the 429 handling differs:
+    alonhadat waits and retries, homedy stops."""
 
     ALONHADAT = "https://alonhadat.com.vn/can-ban-can-ho-chung-cu/ho-chi-minh"
     HOMEDY = "https://homedy.com/ban-can-ho-tp-ho-chi-minh"
+    MAISON = "https://maisonoffice.vn/sitemap_index.xml"
 
     def _outgoing_headers(self, url):
         # Patch send, not get: this is the request requests actually builds,
@@ -1164,11 +1161,12 @@ class FetchPerSiteTests(SimpleTestCase):
                 client.fetch(self.ALONHADAT)
         get.assert_called_once_with(self.ALONHADAT, timeout=10)
 
-    def test_alonhadat_sends_exactly_the_session_headers(self):
-        sent = self._outgoing_headers(self.ALONHADAT)
-        self.assertEqual(sent, dict(client.session.headers))
-        self.assertEqual(sent["User-Agent"], CHROME_UA)
-        self.assertEqual(sent["Accept-Language"], "vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7")
+    def test_every_host_is_told_who_is_asking(self):
+        for url in (self.ALONHADAT, self.HOMEDY, self.MAISON, "https://example.com/"):
+            with self.subTest(url=url):
+                sent = self._outgoing_headers(url)
+                self.assertEqual(sent["User-Agent"], BOT_UA)
+                self.assertEqual(sent["Accept-Language"], "vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7")
 
     def test_alonhadat_429_still_waits_and_retries(self):
         responses = [_sent(429, headers={"Retry-After": "7"}), _sent()]
@@ -1187,13 +1185,6 @@ class FetchPerSiteTests(SimpleTestCase):
                     got, error = client.fetch(self.ALONHADAT)
         self.assertEqual((got, error), (None, "fetch_gave_up"))
         self.assertEqual(get.call_count, 3)
-
-    def test_homedy_identifies_itself_and_keeps_the_other_headers(self):
-        before = dict(client.session.headers)
-        sent = self._outgoing_headers(self.HOMEDY)
-        self.assertEqual(sent, {**before, "User-Agent": BOT_UA})
-        # The shared session must not be changed by a homedy request.
-        self.assertEqual(dict(client.session.headers), before)
 
     def test_homedy_stops_at_the_first_429(self):
         response = _sent(429, url=self.HOMEDY, headers={"Retry-After": "30"})
