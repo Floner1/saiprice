@@ -7,7 +7,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from listings.district_analytics import FRESH_DAYS
-from listings.models import PriceHistory
+from listings.models import Listing, PriceHistory
 from listings.tests.test_district_analytics import TY, _fill
 from listings.tests.test_models import _make_listing as _make_any_listing
 from listings.tests.test_office_analytics import _save as _save_building
@@ -150,6 +150,8 @@ class ProofStripTests(TestCase):
             row = _flagged(n, district=f"Quận {n}", last_seen_at=now - timedelta(days=days))
             PriceHistory.objects.create(listing=row, price=row.price, observed_at=now)
             PriceHistory.objects.create(listing=row, price=row.price, observed_at=now)
+        # The unseen row was also collected back then, so apartments are past their first day.
+        Listing.objects.filter(pk=row.pk).update(scraped_at=now - timedelta(days=FRESH_DAYS + 1))
         ctx = self.client.get("/").context
         for key in ("listing_count", "district_count", "below_estimate_count",
                     "estimate_count", "price_change_count", "new_count"):
@@ -158,6 +160,12 @@ class ProofStripTests(TestCase):
         # The listings page itself keeps every active row.
         self.assertEqual(self.client.get("/listings/").context["paginator"].count, 2)
 
+    def test_listing_count_keeps_land_that_the_listings_page_hides(self):
+        _listing(1)
+        _listing(2, property_type="land")
+        self.assertEqual(self.client.get("/").context["listing_count"], 2)
+        self.assertEqual(self.client.get("/listings/").context["paginator"].count, 1)
+
     def test_empty_database_still_renders(self):
         response = self.client.get("/")
         self.assertEqual(response.status_code, 200)
@@ -165,6 +173,37 @@ class ProofStripTests(TestCase):
         self.assertNotContains(response, 'href="/listing/')
         self.assertContains(response, "No listings have been collected yet.")
         self.assertContains(response, "Nothing to show here yet.")
+
+
+class NewThisWeekTests(TestCase):
+    """A type's first crawl finds listings that were already for sale, so none of it is new."""
+
+    def _seen_first(self, n, ago, **overrides):
+        row = _listing(n, property_type="land", **overrides)
+        Listing.objects.filter(pk=row.pk).update(scraped_at=timezone.now() - ago)
+
+    def _new_count(self):
+        return self.client.get("/").context["new_count"]
+
+    def test_first_crawl_of_a_type_counts_zero(self):
+        self._seen_first(1, timedelta(hours=1))
+        self._seen_first(2, timedelta(minutes=55))
+        self.assertEqual(self._new_count(), 0)
+
+    def test_listing_first_seen_a_week_after_the_first_crawl_counts(self):
+        self._seen_first(1, timedelta(days=7) - timedelta(minutes=5))
+        self._seen_first(2, timedelta(0))
+        self.assertEqual(self._new_count(), 1)
+
+    def test_slow_first_crawl_stays_out_as_it_leaves_the_seven_day_window(self):
+        self._seen_first(1, timedelta(days=7, minutes=1))
+        self._seen_first(2, timedelta(days=7) - timedelta(minutes=2))
+        self.assertEqual(self._new_count(), 0)
+
+    def test_inactive_first_listing_still_dates_its_type(self):
+        self._seen_first(1, timedelta(days=60), is_active=False)
+        self._seen_first(2, timedelta(hours=1))
+        self.assertEqual(self._new_count(), 1)
 
 
 class TourPickTests(TestCase):

@@ -28,7 +28,7 @@
       {% endwith %}
       {% with n=selected_types|length %}
       <details class="group w-full text-lg"{% if n %} open{% endif %}>
-        <summary class="flex cursor-pointer list-none items-center justify-between gap-2 border-b-2 border-accent py-3 [&::-webkit-details-marker]:hidden"><span>{% if n == 0 %}All types{% elif n == 1 %}{{ selected_types.0|capfirst }}{% else %}{{ n }} types{% endif %}</span><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="h-5 w-5 shrink-0 text-accent transition-transform group-open:rotate-180 motion-reduce:transition-none"><path d="M4 6l4 4 4-4"/></svg></summary>
+        <summary class="flex cursor-pointer list-none items-center justify-between gap-2 border-b-2 border-accent py-3 [&::-webkit-details-marker]:hidden"><span>{% if n == 0 %}All types except land{% elif n == 1 %}{{ selected_types.0|capfirst }}{% else %}{{ n }} types{% endif %}</span><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="h-5 w-5 shrink-0 text-accent transition-transform group-open:rotate-180 motion-reduce:transition-none"><path d="M4 6l4 4 4-4"/></svg></summary>
         <fieldset class="pt-1">
           <legend class="sr-only">Property types</legend>
           {% for value, label in property_types %}

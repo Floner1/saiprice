@@ -1,5 +1,5 @@
 import re
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from html import unescape
 from html.parser import HTMLParser
@@ -14,6 +14,7 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
+from listings.ml.dataset import MAX_AREA_SQM, MAX_BEDROOMS
 from listings.models import Agent, Listing, PriceHistory, ScoringRun, ScrapeRun
 from listings.tests.test_district_analytics import TY, _fill
 from listings.tests.test_models import _make_listing as _make_any_listing
@@ -80,6 +81,58 @@ class DashboardListingListTests(TestCase):
         self.assertContains(response, f'href="/listing/{listing.pk}/"')
 
 
+class ListingOrderTests(TestCase):
+    """Rows are created so that newest id first gives the wrong order every time."""
+
+    def _order(self, *posted_dates):
+        for n, posted in enumerate(posted_dates, 1):
+            _make_listing(
+                source_id=f"o{n}", url=f"https://alonhadat.com.vn/o{n}.html", posted_date=posted,
+            )
+        return [listing.source_id for listing in self.client.get("/listings/").context["page_obj"]]
+
+    def test_newer_posted_date_comes_first(self):
+        self.assertEqual(self._order(date(2026, 12, 20), date(2026, 12, 1)), ["o1", "o2"])
+
+    def test_same_posted_date_falls_back_to_the_higher_id(self):
+        same = date(2026, 12, 20)
+        self.assertEqual(self._order(same, same, date(2026, 12, 1)), ["o2", "o1", "o3"])
+
+    def test_missing_posted_date_comes_after_every_dated_listing(self):
+        self.assertEqual(self._order(date(2020, 1, 1), None), ["o1", "o2"])
+
+
+class LandHiddenByDefaultTests(TestCase):
+    """A land crawl brings hundreds of fresh rows at once, which would fill the first pages."""
+
+    @classmethod
+    def setUpTestData(cls):
+        for property_type in ("apartment", "villa", "house", "land"):
+            _make_listing(
+                source_id=property_type, url=f"https://alonhadat.com.vn/{property_type}.html",
+                property_type=property_type, district="Quận 7", price=3_000_000_000,
+            )
+
+    def _types(self, **params):
+        page = self.client.get("/listings/", params).context["page_obj"]
+        return sorted(listing.property_type for listing in page)
+
+    def test_default_list_leaves_land_out(self):
+        self.assertEqual(self._types(), ["apartment", "house", "villa"])
+
+    def test_other_filters_leave_land_out(self):
+        for params in ({"district": "Quận 7"}, {"min_price": "1"}, {"q": "Test"}, {"property_type": ""}):
+            with self.subTest(params=params):
+                self.assertEqual(self._types(**params), ["apartment", "house", "villa"])
+
+    def test_ticking_land_shows_it(self):
+        self.assertEqual(self._types(property_type="land"), ["land"])
+        self.assertEqual(self._types(property_type=["land", "villa"]), ["land", "villa"])
+
+    def test_type_filter_says_land_is_left_out(self):
+        self.assertContains(self.client.get("/listings/"), "<span>All types except land</span>", html=True)
+
+
 WIDE_GAP_LINE = (
     "The estimate and the asking price are far apart. "
     "Check the listing before you rely on the estimate."
@@ -129,6 +182,63 @@ class EstimateWarningTests(TestCase):
         self.assertRegex(html, TYPICAL_LABEL + r"</p>\s*<p[^>]*>9 tỷ</p>")
         self.assertNotContains(response, "not a valuation")
         self.assertNotContains(response, "Model estimate")
+
+
+class NoEstimateTextTests(TestCase):
+    """Only the types the model prices can be waiting for an estimate."""
+
+    def _pages(self, property_type):
+        """The listing's card and its detail page, as one line of text each."""
+        listing = _make_listing(
+            source_id=f"e-{property_type}", url=f"https://alonhadat.com.vn/e-{property_type}.html",
+            property_type=property_type,
+        )
+        card = self.client.get("/listings/", {"property_type": property_type}).content.decode()
+        card = re.search(r"<article.*?</article>", card, re.S).group()
+        detail = self.client.get(f"/listing/{listing.pk}/").content.decode()
+        detail = re.search(r"<main.*?</main>", detail, re.S).group()
+        return [" ".join(re.sub(r"<[^>]+>", " ", html).split()) for html in (card, detail)]
+
+    def test_land_says_no_estimate_for_land(self):
+        card, detail = self._pages("land")
+        self.assertIn("No estimate for land", card)
+        self.assertIn(f"{TYPICAL_LABEL} No estimate for land", detail)
+        self.assertNotIn("pending", card + detail)
+
+    def test_house_says_no_estimate_for_houses(self):
+        card, detail = self._pages("house")
+        self.assertIn("No estimate for houses", card)
+        self.assertIn(f"{TYPICAL_LABEL} No estimate for houses", detail)
+        self.assertNotIn("pending", card + detail)
+
+    def test_waiting_apartment_and_villa_stay_pending_on_the_detail_page_only(self):
+        for property_type in ("apartment", "villa"):
+            with self.subTest(property_type=property_type):
+                card, detail = self._pages(property_type)
+                self.assertIn(f"{TYPICAL_LABEL} pending", detail)
+                self.assertNotIn("No estimate", card + detail)
+                self.assertNotIn("pending", card)
+
+    def _estimate_line(self, n, **fields):
+        listing = _make_listing(source_id=f"cap{n}", url=f"https://alonhadat.com.vn/cap{n}.html", **fields)
+        html = self.client.get(f"/listing/{listing.pk}/").content.decode()
+        return re.search(TYPICAL_LABEL + r"</p>\s*<p[^>]*>([^<]*)</p>", html).group(1)
+
+    def test_over_the_area_or_bedroom_cap_says_the_property_is_too_large(self):
+        for n, fields in enumerate([
+            {"area_sqm": MAX_AREA_SQM + 1}, {"bedrooms": MAX_BEDROOMS + 1},
+            {"area_sqm": MAX_AREA_SQM + 1, "property_type": "villa"},
+        ]):
+            with self.subTest(fields=fields):
+                self.assertEqual(self._estimate_line(n, **fields), "No estimate for a property this large")
+
+    def test_at_both_caps_is_still_pending(self):
+        self.assertEqual(self._estimate_line(1, area_sqm=MAX_AREA_SQM, bedrooms=MAX_BEDROOMS), "pending")
+
+    def test_large_land_keeps_the_land_text(self):
+        self.assertEqual(
+            self._estimate_line(1, property_type="land", area_sqm=MAX_AREA_SQM + 1), "No estimate for land"
+        )
 
 
 class DashboardListingDetailTests(TestCase):

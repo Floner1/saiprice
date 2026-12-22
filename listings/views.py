@@ -4,7 +4,7 @@ from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
 from django.contrib.auth.mixins import UserPassesTestMixin
-from django.db.models import Count, Max, Q
+from django.db.models import Count, F, Max, Min, Q
 from django.shortcuts import redirect
 from django.urls import reverse
 from django.utils import timezone
@@ -101,7 +101,8 @@ STATUS_CHOICES = [
 
 class ListingListView(PageSlotsMixin, ListView):
     queryset = Listing.objects.filter(is_active=True, source_site__in=PUBLIC_SOURCES)
-    ordering = ["-id"]
+    # Postgres puts nulls first on a descending sort, so a missing date needs nulls_last.
+    ordering = [F("posted_date").desc(nulls_last=True), "-id"]
 
     def get_queryset(self):
         qs = super().get_queryset().prefetch_related("pricehistory_set")
@@ -110,6 +111,9 @@ class ListingListView(PageSlotsMixin, ListView):
             qs = qs.filter(district__in=districts)
         if property_types := [t for t in params.getlist("property_type") if t]:
             qs = qs.filter(property_type__in=property_types)
+        else:
+            # One land crawl adds hundreds of rows dated today, enough to fill the first pages.
+            qs = qs.exclude(property_type="land")
         valid = {code for code, _ in STATUS_CHOICES}
         if statuses := [s for s in params.getlist("status") if s in valid]:
             flagged = Q()
@@ -171,6 +175,21 @@ class LandingView(TemplateView):
         # overstates the live set.
         shown = ListingListView.queryset.all()
         fresh = shown.filter(last_seen_at__gte=timezone.now() - timedelta(days=FRESH_DAYS))
+        # A type's first crawl finds listings that were already for sale, so its
+        # first day is not new. Measured from the type's first row, not from
+        # today, so a slow first crawl never counts while it ages out.
+        week_ago = timezone.now() - timedelta(days=7)
+        first_seen = (
+            Listing.objects.filter(source_site__in=PUBLIC_SOURCES)
+            .values_list("property_type")
+            .annotate(Min("scraped_at"))
+        )
+        new_count = sum(
+            fresh.filter(
+                property_type=property_type, scraped_at__gte=max(week_ago, first + timedelta(days=1))
+            ).count()
+            for property_type, first in first_seen
+        )
         # The walkthrough's notes name each field, so the pick needs all of them.
         tour = (
             shown.filter(
@@ -205,7 +224,7 @@ class LandingView(TemplateView):
             "below_estimate_count": fresh.filter(anomaly_reason__price_gap__triggered=True).count(),
             "estimate_count": fresh.filter(predicted_price__isnull=False).count(),
             "price_change_count": fresh.annotate(n=Count("pricehistory")).filter(n__gt=1).count(),
-            "new_count": fresh.filter(scraped_at__gte=timezone.now() - timedelta(days=7)).count(),
+            "new_count": new_count,
             "tour": tour,
             "district_view": district_dashboard(),
             "office_view": office_dashboard(),

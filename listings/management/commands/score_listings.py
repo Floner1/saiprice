@@ -11,7 +11,7 @@ from django.utils import timezone
 from listings.analytics import accuracy_metrics
 from listings.ml.dataset import MAX_AREA_SQM, MAX_BEDROOMS
 from listings.ml.predict import MODEL_PATH, load, predict
-from listings.models import PUBLIC_SOURCES, Listing, ScoringRun
+from listings.models import PREDICTED_TYPES, PUBLIC_SOURCES, Listing, ScoringRun
 
 logger = logging.getLogger(__name__)
 
@@ -22,10 +22,6 @@ PRICE_GAP_PERCENTILE = 95
 # sits out the run. The other three rules still run -- each scopes its own
 # population, and none of them needs the model.
 PRICE_GAP_MIN_SAMPLE = 20
-# The model has a villa column and treats everything else as an apartment, so
-# a house or land row would get an apartment's price and pool into the
-# price_gap percentile. Add a type here only after a retrain that knows it.
-PREDICTED_TYPES = ("apartment", "villa")
 
 
 def record(statuses, code):

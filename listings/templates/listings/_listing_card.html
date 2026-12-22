@@ -44,4 +44,5 @@ risking an orphan " · " when it parses null.
     {% with days=listing.days_on_market %}{% if days is not None %} · posted {{ days }} day{{ days|pluralize }} ago{% endif %}{% endwith %}
     {% with change=listing.last_price_change %}{% if change %} · <span class="whitespace-nowrap font-medium text-ink">Price {{ change.change|price_change }} on {{ change.observed_at|date:"j M" }} <span aria-hidden="true" class="text-xl leading-none">{% if change.change < 0 %}↓{% else %}↑{% endif %}</span></span>{% endif %}{% endwith %}
   </p>
+  {% with text=listing.property_type|no_estimate %}{% if text %}<p class="text-base text-muted lg:col-span-3">{{ text }}</p>{% endif %}{% endwith %}
 </article>

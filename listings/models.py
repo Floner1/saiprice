@@ -27,6 +27,11 @@ SCRAPE_RUN_SOURCE_CHOICES = [
 # medians only. Here rather than in district_analytics, which imports ml.dataset.
 PUBLIC_SOURCES = ("alonhadat",)
 
+# The model has a villa column and treats everything else as an apartment, so
+# a house or land row would get an apartment's price and pool into the
+# price_gap percentile. Add a type here only after a retrain that knows it.
+PREDICTED_TYPES = ("apartment", "villa")
+
 
 class Agent(models.Model):
     source_site = models.CharField(max_length=20, choices=SOURCE_SITE_CHOICES)
