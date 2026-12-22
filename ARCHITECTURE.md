@@ -83,7 +83,7 @@ Decisions that shape the rest:
 
 | Source | Status |
 |---|---|
-| alonhadat.com.vn | Automated, plain `requests`. Primary. Search pages for apartments, houses, villas and project land for sale, plus capped detail-page visits. The house search has never returned a listing, and the villa search last returned one on 10/11/2026. The only source a visitor sees listing by listing. |
+| alonhadat.com.vn | Automated, plain `requests`. Primary. Search pages for apartments, houses, villas and project land for sale, plus capped detail-page visits. The daily script searches apartments five days a week, villas on Saturday and land on Wednesday, and never houses. The only source a visitor sees listing by listing. |
 | homedy.com | Automated, plain `requests`. Search pages for apartments for sale only. No detail pages, so no agent and no images. The daily script runs it with `--pages 10`, which skips the delist sweep, so its rows never delist. Feeds the district medians and nothing else a visitor sees. |
 | batdongsan.com.vn | No automation. Cloudflare-gated. `ingest_saved_listings` loads hand-saved pages as a rare fallback and never delists. |
 | maisonoffice.vn | Automated through its sitemap into the office tables. |
@@ -149,7 +149,7 @@ A sweep is the most destructive thing the scraper does, so it refuses to run whe
 - The run was capped with `--pages`, so it was partial by design.
 - Any SRP failure code was recorded. A failed page ends pagination the same way exhaustion does, so a truncated crawl looks complete.
 - `listings_seen` is zero.
-- `listings_seen` is under half of the previous finished run for the same source and the same `types`. A small land run is therefore never the baseline for a daily run. The daily run also accepts runs from before the `types` column, because none of them crawled land.
+- `listings_seen` is under half of the previous finished run for the same source and the same `types`. A small land or villa run is therefore never the baseline for an apartment run. The apartment run also accepts runs from before the `types` column, because none of them crawled land and their totals were almost all apartments.
 
 An LDP 404 does **not** delist. Every LDP URL comes from an SRP card in the same run, so that run's search page shows the listing as live. It is counted as `ldp_404` and the row retries next run.
 
@@ -239,9 +239,9 @@ Routes: `/` (list with filters and search), `/listing/<id>/`, `/districts/`, `/o
 
 The web app runs on Render's free tier in the Singapore region at saiprice.onrender.com. Its database is a copy of the local Postgres, refreshed with pg_dump and restore. The pipeline stays on a local Windows machine.
 
-`run_scraper.ps1` runs five steps in order, with all output streams appended to one timestamped report:
+`run_scraper.ps1` first waits up to about 5 minutes for alonhadat.com.vn to resolve, because a run can start before the network is up after a wake. It then runs five steps in order, with all output streams appended to one timestamped report:
 
-1. `scrape_listings --source alonhadat --types land` on Wednesday, and `--types apartment house villa` on the other days. alonhadat answers HTTP 429 after about 40 search pages, so land needs its own day.
+1. `scrape_listings --source alonhadat --types land` on Wednesday, `--types villa` on Saturday and `--types apartment` on the other days. alonhadat answers HTTP 429 after about 40 search pages, so land and villas need their own days.
 2. `score_listings`
 3. `scrape_listings --source homedy --pages 10`
 4. `snapshot_districts`
@@ -259,7 +259,7 @@ Current figures for each of these are in the README's [Limits](README.md#limits)
 
 - **Asking prices only.** Neither the model nor the district medians see what a property sold for.
 - **Stale `is_active`.** Any `srp_` code blocks the sweep, and alonhadat runs keep logging one, so `is_active` overstates what is still listed. `/districts/` works around it with the 30-day window. The list pages do not.
-- **Partial crawls.** Search pages give up on 429s and network errors, which ends a root early. A root that fails on its first page adds nothing to that run. On alonhadat, apartments use the whole allowance of about 40 pages, so the house root has never stored a listing and the villa root last did on 10/11/2026. The land root runs once a week and should miss roughly its last 100 listings.
+- **Partial crawls.** Search pages give up on 429s and network errors, which ends a root early. A root that fails on its first page adds nothing to that run. On alonhadat, apartments use the whole allowance of about 40 pages, so villas and land have their own days and houses are not searched. The land root runs once a week and should miss roughly its last 100 listings.
 - **House, land and villa prices.** Only apartments and villas get an estimate. The model has no input for a house or land. It has a villa input, but villa estimates rest on few listings.
 - **Listing age.** `listing_age` saturates past the oldest training row.
 - **homedy.** Posted dates are approximate, rows never delist, and there are no photos or agents.

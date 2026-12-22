@@ -340,7 +340,7 @@ class SweepScopedToTypesTests(TestCase):
 class PriorRunPerTypesTests(TestCase):
     """A run is judged only against an earlier run that crawled the same types."""
 
-    DAILY = "apartment,house,villa"
+    DAILY = "apartment"
     LOGGER = "listings.management.commands.scrape_listings"
 
     def _run(self, days_ago, types, listings_seen, posted_date_nulls=0):

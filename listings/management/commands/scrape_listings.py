@@ -23,8 +23,8 @@ NON_ERROR_CODES = {
 
 SITES = {"alonhadat": alonhadat, "homedy": homedy}
 
-# What run_scraper.ps1 passes to --types on every day but the land day.
-DAILY_TYPES = "apartment,house,villa"
+# What run_scraper.ps1 passes to --types on every day but the land and villa days.
+DAILY_TYPES = "apartment"
 
 # A wall answers every later page the same way, so one is enough to stop on.
 STOP_CRAWL = {BOT_CHALLENGE, RATE_LIMITED}
@@ -51,8 +51,8 @@ def record(run, code):
 def prior_run(run):
     """Latest earlier finished run of the same source that crawled the same types."""
     same_types = Q(types=run.types) if run.types else Q(types__isnull=True)
-    # alonhadat runs from before the types column crawled everything but land,
-    # so they are a fair baseline for the daily run and not for a land run.
+    # alonhadat runs from before the types column never crawled land and their
+    # totals were almost all apartments, so they are a fair baseline for the daily run.
     if run.types == DAILY_TYPES:
         same_types |= Q(types__isnull=True)
     return (

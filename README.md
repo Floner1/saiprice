@@ -24,7 +24,7 @@ In development. Build started July 2026.
 
 | Stage | Status |
 |---|---|
-| Scraper (alonhadat.com.vn, primary) | Runs on a local schedule. Searches apartments, houses, villas and project land for sale. Crawls are often partial, see Limits. |
+| Scraper (alonhadat.com.vn, primary) | Runs on a local schedule. Searches apartments for sale five days a week, villas on Saturday and project land on Wednesday. Crawls are often partial, see Limits. |
 | Scraper (homedy.com, secondary) | Runs on the same schedule, first 10 search pages of apartments for sale. Feeds the district medians on `/districts/`. Hidden from the listing pages and the API. Never delists. |
 | Scraper (batdongsan.com.vn) | Manual fallback only, Cloudflare blocks automation |
 | Scraper (maisonoffice.vn, offices) | `scrape_offices`. Runs on the same schedule, Mondays only. Feeds `/offices/`. |
@@ -43,8 +43,9 @@ In development. Build started July 2026.
 - On 20 repeated random splits of 2,629 cleaned listings, the model's median error averaged 22.0%, against 23.8% for a flat district median price per m2 times area. The model beat the flat figure in 18 of 20 splits. These figures were measured on 19/12/2026 with the same training setup as the live model. They measure distance from other listings' asking prices, not property value.
 - Only apartments and villas get an estimate. Houses and land get none, because the model has no input for either and would price them as apartments. Villa estimates rest on few listings: the live model's training split held 52 villas.
 - On 19/12/2026 the rule for choosing between the two candidate models changed from lowest RMSE in VND to lowest median error on the held-out split. A retrain that day picked linear regression on RMSE, because a few very large listings dominate that figure. The random forest had the lower median error on that split and on 20 of 20 repeated splits. The new rule came after that run, and the model file from that run was never shipped.
-- alonhadat answers HTTP 429 after about 40 search pages in a run, and the apartment search uses all of them. The house search has never returned a listing, and the villa search last returned one on 10/11/2026.
-- Project land is searched once a week, on Wednesday, instead of the other three types. The search holds about 900 listings on 45 pages, so a run should miss roughly the last 100.
+- alonhadat answers HTTP 429 after about 40 search pages in a run, and the apartment search uses all of them. The house search has never returned a listing, and the schedule no longer searches houses.
+- Villas are searched once a week, on Saturday, so new weeks of the villa trend on `/districts/` show as crawl gaps. Until that schedule, the villa search had last returned a listing on 10/11/2026.
+- Project land is searched once a week, on Wednesday. The search holds about 900 listings on 45 pages, so a run should miss roughly the last 100.
 - alonhadat crawls are often partial. A search page that fails three tries (a timeout, a connection or SSL error, a 5xx or a 429) ends that search for the run.
 - The delist sweep skips any run where a search page failed. So `is_active` can be stale, and some listings shown as active may have been taken down.
 - homedy.com is scraped for apartments for sale only, first 10 search pages. Those rows feed the `/districts/` medians. They never appear on the listing pages or the API, and they never delist.
@@ -184,9 +185,9 @@ The database starts empty. Scraping is not part of setup: ask the owner before r
 
 ### Scheduled script
 
-`run_scraper.ps1` runs these in order and appends all output to `scraper_run_reports/<timestamp>_crawl.txt`:
+`run_scraper.ps1` waits up to about 5 minutes for alonhadat.com.vn to resolve, then runs these in order and appends all output to `scraper_run_reports/<timestamp>_crawl.txt`:
 
-1. `scrape_listings --source alonhadat --types land` on Wednesday, and `--types apartment house villa` on the other days. Land gets its own day because alonhadat answers HTTP 429 after about 40 search pages.
+1. `scrape_listings --source alonhadat --types land` on Wednesday, `--types villa` on Saturday and `--types apartment` on the other days. Land and villas get their own days because alonhadat answers HTTP 429 after about 40 search pages.
 2. `score_listings`
 3. `scrape_listings --source homedy --pages 10`
 4. `snapshot_districts`
