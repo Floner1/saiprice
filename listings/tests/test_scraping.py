@@ -11,7 +11,10 @@ from django.utils import timezone
 from requests.exceptions import ConnectionError as RequestsConnectionError, Timeout
 
 from listings.management.commands import scrape_listings
-from listings.management.commands.scrape_listings import sweep_delistings
+from listings.management.commands.scrape_listings import (
+    check_posted_date_nulls,
+    sweep_delistings,
+)
 from listings.models import Agent, Listing, ScrapeRun
 from listings.scraping import client
 from listings.scraping.parsers import ParsedListing, RequiredFieldMissing, parse_ldp
@@ -19,7 +22,7 @@ from listings.scraping.sites import alonhadat, homedy
 from listings.tests.test_models import _make_listing
 
 # trimmed page excerpts in testdata/ rather than a duplicated fixtures/
-# copy. testdata/ is ignored except for the four files these tests read, which
+# copy. testdata/ is ignored except for the files these tests read, which
 # are committed -- see .gitignore. Adding a fixture means un-ignoring it there.
 BASE_DIR = Path(__file__).resolve().parent.parent.parent / "testdata"
 
@@ -306,6 +309,85 @@ class SweepDelistingsGuardTests(TestCase):
         self.assertIsNotNone(listing.delisted_at)
 
 
+class SweepScopedToTypesTests(TestCase):
+    def _still_active(self, types):
+        """Property types left active after a sweep by a run of `types`."""
+        for kind in ("apartment", "house", "villa", "land"):
+            _make_listing(
+                source_site="alonhadat", source_id=kind, property_type=kind,
+                url=f"https://alonhadat.com.vn/{kind}-1.html",
+                last_seen_at=timezone.now() - timedelta(days=1),
+            )
+        now = timezone.now()
+        sweep_delistings(ScrapeRun.objects.create(
+            source_site="alonhadat", started_at=now, finished_at=now,
+            listings_seen=800, types=types,
+        ))
+        return set(
+            Listing.objects.filter(is_active=True).values_list("property_type", flat=True)
+        )
+
+    def test_land_run_leaves_the_other_types_alone(self):
+        self.assertEqual(self._still_active("land"), {"apartment", "house", "villa"})
+
+    def test_normal_run_leaves_land_alone(self):
+        self.assertEqual(self._still_active("apartment,house,villa"), {"land"})
+
+    def test_run_with_no_types_sweeps_every_type(self):
+        self.assertEqual(self._still_active(None), set())
+
+
+class PriorRunPerTypesTests(TestCase):
+    """A run is judged only against an earlier run that crawled the same types."""
+
+    DAILY = "apartment,house,villa"
+    LOGGER = "listings.management.commands.scrape_listings"
+
+    def _run(self, days_ago, types, listings_seen, posted_date_nulls=0):
+        when = timezone.now() - timedelta(days=days_ago)
+        return ScrapeRun.objects.create(
+            source_site="alonhadat", started_at=when, finished_at=when, types=types,
+            listings_seen=listings_seen, posted_date_nulls=posted_date_nulls,
+        )
+
+    def _stale(self, property_type):
+        return _make_listing(
+            source_site="alonhadat", source_id="stale1", property_type=property_type,
+            url="https://alonhadat.com.vn/stale-1.html",
+            last_seen_at=timezone.now() - timedelta(days=5),
+        )
+
+    def test_small_land_run_is_not_the_daily_runs_baseline(self):
+        self._run(2, self.DAILY, 800)
+        self._run(1, "land", 60)
+        listing = self._stale("apartment")
+        with self.assertLogs(self.LOGGER, level="WARNING"):
+            sweep_delistings(self._run(0, self.DAILY, 100))
+        listing.refresh_from_db()
+        self.assertTrue(listing.is_active)
+
+    def test_daily_run_uses_an_old_run_with_no_types(self):
+        self._run(1, None, 800)
+        listing = self._stale("apartment")
+        with self.assertLogs(self.LOGGER, level="WARNING"):
+            sweep_delistings(self._run(0, self.DAILY, 100))
+        listing.refresh_from_db()
+        self.assertTrue(listing.is_active)
+
+    def test_land_run_ignores_an_old_run_with_no_types(self):
+        self._run(1, None, 800)
+        listing = self._stale("land")
+        sweep_delistings(self._run(0, "land", 100))
+        listing.refresh_from_db()
+        self.assertFalse(listing.is_active)
+
+    def test_land_run_does_not_reset_the_posted_date_warning(self):
+        self._run(2, self.DAILY, 800, posted_date_nulls=800)
+        self._run(1, "land", 60)
+        with self.assertNoLogs(self.LOGGER, level="WARNING"):
+            check_posted_date_nulls(self._run(0, self.DAILY, 800, posted_date_nulls=800))
+
+
 class ParseAlonhadatSrpTests(SimpleTestCase):
     @classmethod
     def setUpClass(cls):
@@ -352,6 +434,18 @@ class ParseAlonhadatSrpTests(SimpleTestCase):
         listings, skips = alonhadat.parse_srp(html, "apartment", "sale")
         self.assertEqual(listings, [])
         self.assertEqual(skips, [("/no-id-here.html", "source_id")])
+
+
+class ParseAlonhadatPerSqmPriceTests(SimpleTestCase):
+    def test_card_quoting_a_rate_stores_the_total_and_the_rate(self):
+        # Real card, 127 m2. It shows "136 triệu / m²", but its price content
+        # attribute already holds the total, so the shown rate is price / area.
+        (listing,), skips = alonhadat.parse_srp(
+            _read("alonhadat_srp_land_per_m2.txt"), "land", "sale"
+        )
+        self.assertEqual(skips, [])
+        self.assertEqual(listing.fields["price"], Decimal("17272000000"))
+        self.assertEqual(listing.fields["price_per_sqm"], Decimal("136000000"))
 
 
 class ParseAlonhadatPhoneMaskTests(SimpleTestCase):
@@ -1185,13 +1279,37 @@ class HomedyCrawlTests(TestCase):
         self.assertEqual(mock_fetch.call_count, 1)
 
     def test_alonhadat_wall_on_the_first_root_ends_the_run(self):
-        # Three real roots: before, a walled run still asked roots two and three.
-        self.assertEqual(len(alonhadat.CATEGORY_ROOTS), 3)
+        # Four real roots: before, a walled run still asked the later ones.
+        self.assertEqual(len(alonhadat.CATEGORY_ROOTS), 4)
         run, mock_fetch = self._run(
             "alonhadat", {"return_value": (None, "bot_challenge")}, "--pages", "1"
         )
         self.assertEqual(run.status_counts, {"srp_bot_challenge": 1})
         self.assertEqual(mock_fetch.call_count, 1)
+
+    def _alonhadat_roots_asked(self, *args):
+        gone = {"return_value": (None, "http_404")}
+        run, mock_fetch = self._run("alonhadat", gone, *args)
+        base = "https://alonhadat.com.vn/"
+        asked = [c.args[0].removeprefix(base).split("/")[0] for c in mock_fetch.call_args_list]
+        return run, asked
+
+    def test_types_skips_roots_of_other_types(self):
+        run, asked = self._alonhadat_roots_asked("--types", "land")
+        self.assertEqual(asked, ["can-ban-dat-nen-lien-ke-dat-du-an"])
+        self.assertEqual(run.types, "land")
+
+        run, asked = self._alonhadat_roots_asked("--types", "apartment", "house", "villa")
+        self.assertEqual(
+            asked,
+            ["can-ban-can-ho-chung-cu", "can-ban-nha", "can-ban-biet-thu-nha-lien-ke"],
+        )
+        self.assertEqual(run.types, "apartment,house,villa")
+
+    def test_no_types_asks_every_root(self):
+        run, asked = self._alonhadat_roots_asked()
+        self.assertEqual(len(asked), 4)
+        self.assertIsNone(run.types)
 
     def test_sweep_on_a_homedy_run_leaves_alonhadat_rows_active(self):
         old = timezone.now() - timedelta(days=3)

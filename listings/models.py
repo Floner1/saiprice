@@ -195,6 +195,9 @@ class ScrapeRun(models.Model):
     # whether the failure was a bot wall, a timeout or a dead URL. This can.
     # Same dict-of-codes shape as Listing.anomaly_reason, not a second convention.
     status_counts = models.JSONField(null=True)
+    # Comma-joined property types whose roots this run crawled ("land").
+    # Null means every root, which is also what runs before this column did.
+    types = models.CharField(max_length=100, null=True)
 
 
 class ScoringRun(models.Model):

@@ -3,7 +3,7 @@ from zoneinfo import ZoneInfo
 
 from django.test import TestCase
 
-from listings.district_analytics import trend_chart, weekly_trend
+from listings.district_analytics import good_days, trend_chart, weekly_trend
 from listings.models import PriceHistory, ScrapeRun
 from listings.tests.test_district_analytics import _row
 
@@ -196,6 +196,28 @@ class BlockedDayTests(TestCase):
     def test_another_sources_runs_do_not_count(self):
         _crawl(source="homedy", start=W1, days=7)
         self.assertEqual(self._hidden(), "crawl gaps that week")
+
+    def test_a_land_only_run_is_not_a_good_day_for_apartments(self):
+        _crawl(start=W1, days=3, types="apartment,house,villa")
+        _crawl(start=W1 + timedelta(days=3), days=1, types="land")
+        land_day = W1 + timedelta(days=3)
+        self.assertNotIn(land_day, good_days("alonhadat", "apartment"))
+        self.assertEqual(good_days("alonhadat", "land"), {land_day})
+        self.assertEqual(self._hidden(), "crawl gaps that week")
+
+    def test_a_small_land_run_does_not_lower_the_bar_for_apartments(self):
+        # 40 is under half of the last apartment run's 100, not of land's 50.
+        _crawl(start=W1, days=1, types="apartment,house,villa")
+        _crawl(start=W1 + timedelta(days=1), days=1, seen=50, types="land")
+        _crawl(start=W1 + timedelta(days=2), days=1, seen=40, types="apartment,house,villa")
+        self.assertEqual(good_days("alonhadat", "apartment"), {W1})
+
+    def test_a_run_with_no_types_counts_for_every_type(self):
+        _crawl(start=W1, days=4)
+        days = {W1 + timedelta(days=k) for k in range(4)}
+        self.assertEqual(good_days("alonhadat", "apartment"), days)
+        self.assertEqual(good_days("alonhadat", "land"), days)
+        self.assertIsNone(self._hidden())
 
     def test_crawl_gaps_win_over_a_low_count(self):
         _week(W2, n=3)

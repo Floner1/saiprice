@@ -7,6 +7,7 @@ batdongsan and maison office stuff/
 testdata/*
 !testdata/alonhadat_ldp_apartment.txt
 !testdata/alonhadat_srp_apartment.txt
+!testdata/alonhadat_srp_land_per_m2.txt
 !testdata/ldp_apartment.txt
 !testdata/ldp_land.txt
 project_tests/

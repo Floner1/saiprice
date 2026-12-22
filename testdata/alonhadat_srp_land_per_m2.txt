@@ -1,0 +1,33 @@
+<article class='property-item' itemscope='' itemtype='https://schema.org/RealEstateListing'>
+                            <a class='link  vip' data-memberid='900001' href='/ban-dat-nen-du-an-hoang-anh-minh-tuan-quan-9-so-do-1-so-nen-vi-tri-dep-8074947.html' itemprop='url'><h3 class='property-title' itemprop='name'>B&#225;n đất nền dự &#225;n Ho&#224;ng Anh Minh Tuấn Quận 9 (TP Thủ Đức), sổ đỏ, 1 số nền vị tr&#237; đẹp</h3></a> 
+                            <time class='created-date' datetime='2026-12-22' itemprop='datePosted'>Hôm nay</time>                       
+                            <div class='vipstar vip-5'></div>
+                            <div class='thumbnail'><img src='/files/properties/2024/9/9/thumbnails/08074947-5928-ban-dat-nen-du-an-hoang-anh-minh-tuan-quan-9-tp-thu-duc-so-do-1-so-nen-vi-tri-dep.jpg' alt='B&#225;n đất nền dự &#225;n Ho&#224;ng Anh Minh Tuấn Quận 9 (TP Thủ Đức), sổ đỏ, 1 số nền vị tr&#237; đẹp' loading='lazy' itemprop='image'></div>
+                            <p class='brief' itemprop='description'>Cần b&#225;n gấp đất nền dự &#225;n Ho&#224;ng Anh Minh Tuấn, 1 số nền b&#225;n:
+- DT 5x25m, đường 12m, gi&#225; 135 tr/m2, hướng Đ&#244;ng Nam.
+- DT 5x25,4m, đường 12m, gi&#225; 136 tr/m2, hướng T&#226;y Bắc.
+- DT 5x18m, đường 12m, gi&#225; 149 tr/m2, hướng T&#226;y...... <span class='view-detail'> << Xem tiếp >> </span> </p>
+                            <div class='property-details'>                            
+                                <div><span class='street-width'>12m</span></div>                               
+                                    <div>
+                                        <span class='price' itemprop='offers' itemscope='' itemtype='https://schema.org/Offer'>
+                                        Giá: <span itemprop='price' content='17272000000'>136 triệu /&nbsp;m²&nbsp;&nbsp;</span>
+                                        <meta itemprop='priceCurrency' content='VND'>
+                                        <link itemprop='availability' href='https://schema.org/InStock'>
+                                        </span>
+                                        <span class='area' itemprop='floorSize' itemscope='' itemtype='https://schema.org/QuantitativeValue'>
+                                        Diện tích: <span itemprop='value'>127</span> <span itemprop='unitText'>m²</span>
+                                    </span><span class='size'>KT: <span>5x25m</span></span><span class='direction'>Hướng: <span>Đông Nam</span></span>                                    
+                                    </div>
+                            </div>
+                            <div class='property-address'>
+                                <p class='new-address' itemprop='address' itemscope='' itemtype='https://schema.org/PostalAddress'>
+                                    <span itemprop='streetAddress'>Đường Đỗ Xuân Hợp</span>,
+                                    <span itemprop='addressLocality'>Phường Phước Long</span>,
+                                    <span itemprop='addressRegion'>Hồ Chí Minh</span>
+                                </p>                                
+                                <p class='old-address'>
+                                    <span>Đường Đỗ Xuân Hợp, Phường Phước Long B, Thành phố Thủ Đức, Hồ Chí Minh</span> (cũ)                                    
+                                </p>                               
+                            </div>                            
+                        </article>

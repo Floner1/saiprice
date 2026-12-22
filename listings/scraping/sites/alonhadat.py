@@ -13,12 +13,16 @@ BASE_URL = "https://alonhadat.com.vn"
 # (only /publish/*, /nha-dat/can-mua/*, /nha-dat/can-thue/* are disallowed).
 # sale roots added one at a time, same rollout rule the batdongsan
 # crawler used. House and villa added 2026-10-19 (page 1 of each probed live:
-# 20 HCMC cards, 0 parse skips). Still to add: /can-ban-dat-tho-cu-dat-o
-# (+ dat-nen, dat-nong-lam) and cho-thue-* mirrors.
+# 20 HCMC cards, 0 parse skips). Project land added 2026-12-22, checked on a
+# saved page 1: 20 cards, 0 skips, 900 listings over 45 pages. The site
+# answers 429 after about 40 search pages and apartments use all of them, so
+# run_scraper.ps1 gives land its own day through --types. Still to add:
+# /can-ban-dat-tho-cu-dat-o, /can-ban-dat-nong-lam-nghiep and cho-thue-* mirrors.
 CATEGORY_ROOTS = {
     "/can-ban-can-ho-chung-cu/ho-chi-minh": ("apartment", "sale"),
     "/can-ban-nha/ho-chi-minh": ("house", "sale"),
     "/can-ban-biet-thu-nha-lien-ke/ho-chi-minh": ("villa", "sale"),
+    "/can-ban-dat-nen-lien-ke-dat-du-an/ho-chi-minh": ("land", "sale"),
 }
 
 # Breadcrumb category slug -> (property_type, listing_intent), full sale

@@ -1,6 +1,7 @@
 import logging
 
 from django.core.management.base import BaseCommand
+from django.db.models import Q
 from django.utils import timezone
 
 from listings.models import Listing, ScrapeRun
@@ -21,6 +22,9 @@ NON_ERROR_CODES = {
 }
 
 SITES = {"alonhadat": alonhadat, "homedy": homedy}
+
+# What run_scraper.ps1 passes to --types on every day but the land day.
+DAILY_TYPES = "apartment,house,villa"
 
 # A wall answers every later page the same way, so one is enough to stop on.
 STOP_CRAWL = {BOT_CHALLENGE, RATE_LIMITED}
@@ -44,6 +48,23 @@ def record(run, code):
         logger.warning(f"{run.source_site}: {code}")
 
 
+def prior_run(run):
+    """Latest earlier finished run of the same source that crawled the same types."""
+    same_types = Q(types=run.types) if run.types else Q(types__isnull=True)
+    # alonhadat runs from before the types column crawled everything but land,
+    # so they are a fair baseline for the daily run and not for a land run.
+    if run.types == DAILY_TYPES:
+        same_types |= Q(types__isnull=True)
+    return (
+        ScrapeRun.objects.filter(
+            same_types, source_site=run.source_site, finished_at__isnull=False
+        )
+        .exclude(pk=run.pk)
+        .order_by("-started_at")
+        .first()
+    )
+
+
 def sweep_delistings(run):
     # An SRP fetch error ends pagination the same way exhaustion does, so a
     # truncated crawl reaches here looking complete. Sweeping after one
@@ -54,14 +75,9 @@ def sweep_delistings(run):
         logger.warning(f"skipping delist sweep: SRP crawl cut short by {truncated}")
         return
     # Same blocked-crawl floor as the old batdongsan crawler, scoped per
-    # source: a run that saw under half of its own source's prior run looks
+    # source and types: a run that saw under half of its own prior run looks
     # broken, and sweeping after it would mass-delist the active table.
-    prior = (
-        ScrapeRun.objects.filter(source_site=run.source_site, finished_at__isnull=False)
-        .exclude(pk=run.pk)
-        .order_by("-started_at")
-        .first()
-    )
+    prior = prior_run(run)
     # The zero case needs its own guard, not just the ratio: when a prior run
     # was itself blocked (listings_seen=0), `0 < 0/2` is False and the sweep
     # proceeds, delisting the whole active table. Two consecutive walled runs
@@ -74,11 +90,16 @@ def sweep_delistings(run):
             f"saw {prior.listings_seen if prior else 'n/a'} -- crawl looks broken"
         )
         return
-    Listing.objects.filter(
+    stale = Listing.objects.filter(
         source_site=run.source_site,
         is_active=True,
         last_seen_at__lt=run.started_at,
-    ).update(is_active=False, delisted_at=run.finished_at)
+    )
+    # A run limited to some types never looked for the others, so their
+    # absence says nothing.
+    if run.types:
+        stale = stale.filter(property_type__in=run.types.split(","))
+    stale.update(is_active=False, delisted_at=run.finished_at)
 
 
 def check_posted_date_nulls(run):
@@ -93,12 +114,7 @@ def check_posted_date_nulls(run):
     rate = run.posted_date_nulls / run.listings_seen
     if rate < 0.8:
         return
-    prior = (
-        ScrapeRun.objects.filter(source_site=run.source_site, finished_at__isnull=False)
-        .exclude(pk=run.pk)
-        .order_by("-started_at")
-        .first()
-    )
+    prior = prior_run(run)
     if prior and prior.listings_seen and prior.posted_date_nulls / prior.listings_seen >= 0.8:
         return
     logger.warning(
@@ -121,6 +137,13 @@ class Command(BaseCommand):
             default=None,
             help="cap pages per category root; a capped run is a partial crawl, "
             "so it skips the delisting sweep",
+        )
+        parser.add_argument(
+            "--types",
+            nargs="+",
+            choices=["apartment", "house", "villa", "land"],
+            help="crawl only the category roots of these property types; "
+            "the delisting sweep then covers only them. Default: every root",
         )
         # Cap of 40. The wall was triggered once by ~30 LDP fetches back to
         # back from a bulk verification script; a crawl interleaves them with
@@ -217,8 +240,11 @@ class Command(BaseCommand):
             record(run, "unmapped_breadcrumb")
 
     def handle(self, *args, **options):
+        types = options["types"]
         run = ScrapeRun.objects.create(
-            source_site=options["source"], started_at=timezone.now()
+            source_site=options["source"],
+            started_at=timezone.now(),
+            types=",".join(types) if types else None,
         )
         site = SITES[options["source"]]
         # A site with no listing-page parser is read from search pages only.
@@ -246,6 +272,8 @@ class Command(BaseCommand):
             for root, (property_type, listing_intent) in site.CATEGORY_ROOTS.items():
                 if walled:
                     break
+                if types and property_type not in types:
+                    continue
                 page = 1
                 while options["pages"] is None or page <= options["pages"]:
                     response, error = fetch(site.page_url(root, page))

@@ -175,14 +175,20 @@ def _week_of(moment):
     return day - timedelta(days=day.weekday())
 
 
-def good_days(source):
-    """Ho Chi Minh City dates with a finished run that was not walled.
+def good_days(source, property_type):
+    """Ho Chi Minh City dates with a finished run of this type that was not walled.
+
+    A run with no types crawled every root, so it counts for any type.
 
     The half-of-prior test is the delisting sweep's; the zero test is there
     because two walled runs in a row pass it (0 >= 0 / 2).
     """
     good, prior = set(), None
-    runs = ScrapeRun.objects.filter(source_site=source, finished_at__isnull=False)
+    runs = ScrapeRun.objects.filter(
+        Q(types__isnull=True) | Q(types__contains=property_type),
+        source_site=source,
+        finished_at__isnull=False,
+    )
     for run in runs.order_by("finished_at"):
         codes = run.status_counts or {}
         if (
@@ -238,7 +244,7 @@ def weekly_trend(source, property_type, as_of=None):
 
     end = _week_of(as_of or timezone.now())
     weeks = [listed[start] + timedelta(weeks=k) for k in range((end - listed[start]).days // 7)]
-    good = good_days(source)
+    good = good_days(source, property_type)
     gaps = {w for w in weeks if 2 * sum(w + timedelta(days=k) in good for k in range(7)) < 7}
 
     def series(name, by_week):

@@ -83,7 +83,7 @@ Decisions that shape the rest:
 
 | Source | Status |
 |---|---|
-| alonhadat.com.vn | Automated, plain `requests`. Primary. Search pages for apartments, houses and villas for sale, plus capped detail-page visits. The house search has never returned a listing, and the villa search has not returned a new one since 10/11/2026. The only source a visitor sees listing by listing. |
+| alonhadat.com.vn | Automated, plain `requests`. Primary. Search pages for apartments, houses, villas and project land for sale, plus capped detail-page visits. The house search has never returned a listing, and the villa search last returned one on 10/11/2026. The only source a visitor sees listing by listing. |
 | homedy.com | Automated, plain `requests`. Search pages for apartments for sale only. No detail pages, so no agent and no images. The daily script runs it with `--pages 10`, which skips the delist sweep, so its rows never delist. Feeds the district medians and nothing else a visitor sees. |
 | batdongsan.com.vn | No automation. Cloudflare-gated. `ingest_saved_listings` loads hand-saved pages as a rare fallback and never delists. |
 | maisonoffice.vn | Automated through its sitemap into the office tables. |
@@ -114,6 +114,7 @@ The client never tries to solve a challenge. If a site blocks automated traffic,
 
 `scrape_listings --source alonhadat` or `--source homedy` walks the search result pages (SRPs) of each category root for that one source. alonhadat then optionally visits the listing detail page (LDP) for each new or unenriched row. homedy has no LDP parser, so enrichment is off for it.
 
+- `--types` limits a run to the roots of those property types. Without it, every root is crawled.
 - Pagination stops when a page contains no unseen listing IDs. Out-of-range pages re-serve earlier content, so an empty diff means the category is exhausted.
 - An SRP fetch error ends that root and records `srp_` plus the error code. The crawl moves on to the next root.
 - A bot wall or a homedy rate limit (`STOP_CRAWL`) ends the whole run. No later root is tried, because a wall answers every page the same way.
@@ -123,7 +124,7 @@ The client never tries to solve a challenge. If a site blocks automated traffic,
 - homedy shows a relative age ("2 ngày trước", "2 tuần trước"), not a date. `posted_date` is today minus that age in Ho Chi Minh City time, so it is approximate.
 - LDP visits are capped per run (`--max-ldp-visits`, default 40) and can be turned off (`--no-ldp-enrich`). A bulk LDP crawl is what triggered alonhadat's wall once.
 - `images IS NULL` means "LDP never successfully visited". Those rows stay eligible and the backlog is served oldest first.
-- Land and rent categories are mapped for alonhadat's LDP breadcrumb but are not crawl roots, so none of those listings are scraped.
+- Residential land, farm land and all rent categories are mapped for alonhadat's LDP breadcrumb but are not crawl roots, so none of those listings are scraped.
 
 ### Upsert
 
@@ -141,20 +142,20 @@ A listing missing a required field (`source_site`, `source_id`, `url`, `title`, 
 
 ### Delisting
 
-A listing is delisted when a full crawl does not touch it. `sweep_delistings` runs at the end of a complete crawl and flips `is_active=False` on rows whose `last_seen_at` is older than the run start.
+A listing is delisted when a full crawl does not touch it. `sweep_delistings` runs at the end of a complete crawl and flips `is_active=False` on rows whose `last_seen_at` is older than the run start. A run limited by `--types` sweeps only those property types, so a land run leaves apartments alone.
 
 A sweep is the most destructive thing the scraper does, so it refuses to run when the crawl looks wrong:
 
 - The run was capped with `--pages`, so it was partial by design.
 - Any SRP failure code was recorded. A failed page ends pagination the same way exhaustion does, so a truncated crawl looks complete.
 - `listings_seen` is zero.
-- `listings_seen` is under half of the previous finished run for the same source.
+- `listings_seen` is under half of the previous finished run for the same source and the same `types`. A small land run is therefore never the baseline for a daily run. The daily run also accepts runs from before the `types` column, because none of them crawled land.
 
 An LDP 404 does **not** delist. Every LDP URL comes from an SRP card in the same run, so that run's search page shows the listing as live. It is counted as `ldp_404` and the row retries next run.
 
 ### Run tracking
 
-Each run writes a `ScrapeRun`. `status_counts` is a dict of failure code to count, and each failure bumps exactly one key.
+Each run writes a `ScrapeRun`. `status_counts` is a dict of failure code to count, and each failure bumps exactly one key. `types` stores the property types passed to `--types`, joined by commas. Null means the run crawled every root.
 
 | Where | Codes |
 |---|---|
@@ -165,7 +166,7 @@ Each run writes a `ScrapeRun`. `status_counts` is a dict of failure code to coun
 
 `error_count` excludes five codes (`NON_ERROR_CODES`). `ldp_404` and `ldp_soft_gone` describe a page that is not real content. `ldp_no_anchor` and `unmapped_breadcrumb` are nullable-field parse failures. `unmapped_district` is a homedy district outside the known list, and the row is kept with no district.
 
-`finished_at` means completed. An aborted run leaves it null so it never becomes the baseline for the next sweep. `posted_date_nulls` catches a silent markup change. A renamed date label nulls the field across the whole source without raising an error, so the run warns when the null rate passes 80%.
+`finished_at` means completed. An aborted run leaves it null so it never becomes the baseline for the next sweep. `posted_date_nulls` catches a silent markup change. A renamed date label nulls the field across the whole source without raising an error, so the run warns when the null rate reaches 80%. It stays quiet if the last finished run of the same source and `types` was already that high, so a break warns once.
 
 ## Scoring and anomaly rules
 
@@ -173,7 +174,7 @@ Each run writes a `ScrapeRun`. `status_counts` is a dict of failure code to coun
 
 **Which sources.** `PUBLIC_SOURCES` is alonhadat alone. A source with no delisting sweep would keep sold listings live forever, so homedy and batdongsan rows are never scored, never trained on and never shown one by one. The same tuple filters the list and detail pages and the API. It lives in `models.py`, not `district_analytics.py`, because `district_analytics.py` imports `ml/dataset.py`, and `ml/dataset.py` needs the tuple. Defining it in `district_analytics.py` would make that import circular.
 
-**Prediction.** Sale listings with a positive area, a `posted_date`, an area of at most 500 m² and at most 10 bedrooms get a `predicted_price`. The caps are shared with the training set. A random forest does not extrapolate. It returns its top leaf, so a 19,884 m² building scored as an ordinary flat. Rows outside the caps get null, not a wrong number. Rent listings are skipped because rent is a monthly figure and sale price is a total.
+**Prediction.** Apartments and villas for sale with a positive area, a `posted_date`, an area of at most 500 m² and at most 10 bedrooms get a `predicted_price`. The caps are shared with the training set. A random forest does not extrapolate. It returns its top leaf, so a 19,884 m² building scored as an ordinary flat. Rows outside the caps get null, not a wrong number. Houses and land get null too, because the model has no input for them and would price them as apartments. Rent listings are skipped because rent is a monthly figure and sale price is a total.
 
 **Anomaly rules.** Each rule picks its own population and writes its own key in `anomaly_reason`.
 
@@ -183,7 +184,7 @@ Each run writes a `ScrapeRun`. `status_counts` is a dict of failure code to coun
 | `price_premium` | `(predicted - price) / price` is in the bottom 5% of this run. `value` is `price / predicted - 1` | same as `price_gap` |
 | `low_photos` | fewer than 3 images | rows with `images` not null |
 | `stale_listing` | more than 30 days since posted | rows where days on market can be computed |
-| `implausible_data` | area over 500 m² or more than 10 bedrooms. `value` lists the fields that tripped | rows with an area or a bedroom count |
+| `implausible_data` | area over 500 m² (land is exempt) or more than 10 bedrooms. `value` lists the fields that tripped | rows with an area or a bedroom count |
 
 The price-gap cutoff is a percentile recomputed each run, not a fixed percentage. A fixed value would hard-code an accuracy figure nobody has measured.
 
@@ -216,7 +217,7 @@ The model estimates an expected asking price from other listings' asking prices.
 - **Thin districts.** Under `MIN_SUMMARY_N` (10) distinct rows, quartiles are null and the page shows a count, never a median.
 - **The page** is computed live from `Listing`, apartments only. Villas are left out because their price per m² is not comparable with an apartment's. The bars run in district order, the same as the pickers. Comparing two districts narrows the bars to those two. Clear brings back the full list and sets both pickers to "Choose district".
 - **Snapshots.** `DistrictSnapshot` is unique on `(snapshot_date, source_site, district, property_type)` and stores every sale property type, not only apartments. Each source gets its own rows, so adding a source never moves another's series. The date is the Ho Chi Minh City calendar day, not the server's UTC day. A rerun on the same day replaces that day's rows for that source.
-- **Weekly trend.** `weekly_trend` groups alonhadat sale listings by the Monday-start week, in Ho Chi Minh City time, of their first `PriceHistory` row, at that row's price per m². Each source and type is its own series, never pooled. It keeps the medians' filters, apartment floor and repost rule, but has no freshness window: a listing counts in the week it appeared, whatever happened later. It drops the first crawl's backlog, which is the first week with listings and then each following week above twice the median weekly count. A good day has a finished run that saw listings, at least half as many as the prior finished run, and logged no bot-challenge code. A week with fewer than 4 good days is hidden as a crawl gap, and the week after it is drawn hollow. A point needs 10 distinct listings, and a district needs 4 visible weeks for a line. The unfinished week is left out.
+- **Weekly trend.** `weekly_trend` groups alonhadat sale listings by the Monday-start week, in Ho Chi Minh City time, of their first `PriceHistory` row, at that row's price per m². Each source and type is its own series, never pooled. It keeps the medians' filters, apartment floor and repost rule, but has no freshness window: a listing counts in the week it appeared, whatever happened later. It drops the first crawl's backlog, which is the first week with listings and then each following week above twice the median weekly count. A good day has a finished run that crawled that property type, saw at least half as many listings as the prior finished run of that type (and more than zero), and logged no bot-challenge code. A week with fewer than 4 good days is hidden as a crawl gap, and the week after it is drawn hollow. A point needs 10 distinct listings, and a district needs 4 visible weeks for a line. The unfinished week is left out.
 - **Trend chart.** The page draws up to two lines as inline SVG. Each picker takes a district or All districts, and "No district" draws nothing. With no picks in the URL it shows the district with the most visible weeks beside All districts. A second district is dashed. A thin dotted join crosses hidden weeks so a sparse district still reads as a line. Both axes are drawn and named. Hovering a dot shows its week, median, middle half and count, and what a hollow dot means. The hover cards are CSS only, so touch and keyboard readers rely on the table under the chart, which holds the same numbers. The table groups its columns by figure (median, middle half, listings), with one column per line under each, so districts sit side by side. It marks the week after a gap with a hollow circle, shows a crawl-gap week as one muted line, and puts a dash where a line has under 10 listings.
 - **Blocked days.** A blocked crawl stamps no `last_seen_at`, so the 30-day window still holds the earlier rows. That day's snapshot and the live page repeat earlier figures. A day the machine is off has no snapshot at all, and nothing backfills it.
 
@@ -240,7 +241,7 @@ The web app runs on Render's free tier in the Singapore region at saiprice.onren
 
 `run_scraper.ps1` runs five steps in order, with all output streams appended to one timestamped report:
 
-1. `scrape_listings --source alonhadat`
+1. `scrape_listings --source alonhadat --types land` on Wednesday, and `--types apartment house villa` on the other days. alonhadat answers HTTP 429 after about 40 search pages, so land needs its own day.
 2. `score_listings`
 3. `scrape_listings --source homedy --pages 10`
 4. `snapshot_districts`
@@ -258,8 +259,8 @@ Current figures for each of these are in the README's [Limits](README.md#limits)
 
 - **Asking prices only.** Neither the model nor the district medians see what a property sold for.
 - **Stale `is_active`.** Any `srp_` code blocks the sweep, and alonhadat runs keep logging one, so `is_active` overstates what is still listed. `/districts/` works around it with the 30-day window. The list pages do not.
-- **Partial crawls.** Search pages give up on 429s and network errors, which ends a root early. A root that fails on its first page adds nothing to that run. README Limits names which roots.
-- **House and villa prices.** The cleaned set holds no house, so the model prices a house as an apartment of the same size in the same district. It has a villa input, but villa estimates rest on few listings.
+- **Partial crawls.** Search pages give up on 429s and network errors, which ends a root early. A root that fails on its first page adds nothing to that run. On alonhadat, apartments use the whole allowance of about 40 pages, so the house root has never stored a listing and the villa root last did on 10/11/2026. The land root runs once a week and should miss roughly its last 100 listings.
+- **House, land and villa prices.** Only apartments and villas get an estimate. The model has no input for a house or land. It has a villa input, but villa estimates rest on few listings.
 - **Listing age.** `listing_age` saturates past the oldest training row.
 - **homedy.** Posted dates are approximate, rows never delist, and there are no photos or agents.
 - **Dead pages.** alonhadat can serve a dead LDP as a 200 with a placeholder shell. The parser detects it by title (`ldp_soft_gone`). A permanently dead page stays retry-eligible and spends LDP budget every run.
