@@ -8,6 +8,8 @@ a request.
 
 import math
 import statistics
+from collections import defaultdict
+from zoneinfo import ZoneInfo
 
 from django.db.models import Max, Min
 
@@ -17,6 +19,8 @@ from listings.models import OfficeBuilding
 # distribution, and a median sort ranks Huyện Bình Chánh (2 buildings) third,
 # above Quận 2. Those groups list their raw range instead of a bar.
 MIN_SUMMARY_N = 10
+
+HCM = ZoneInfo("Asia/Ho_Chi_Minh")
 
 # Each chart's rent scale rounds up to this many USD.
 AXIS_STEP = 10
@@ -123,6 +127,107 @@ def coverage(buildings):
             "bundled": sum(b["service_fee_usd"] == 0 for b in buildings),
         },
     ]
+
+
+def _quarter(day):
+    """Quarters counted from year 0, so the next quarter is always + 1."""
+    return day.year * 4 + (day.month - 1) // 3
+
+
+def _average(changes):
+    """Mean size of (usd, pct) changes. The caller's label gives the direction."""
+    if not changes:
+        return None
+    return {
+        "usd": statistics.fmean(abs(usd) for usd, _ in changes),
+        "pct": statistics.fmean(abs(pct) for _, pct in changes),
+    }
+
+
+def _grade_quarter(grade, rents, previous, grades):
+    """One grade at the end of one quarter, set against the end of the one before."""
+    priced = {b: r for b, r in rents.items() if grades[b] == grade and r is not None}
+    # A previous rent of 0 is skipped with the nulls: a change from 0 has no percent.
+    changes = [
+        (rent - previous[b], (rent - previous[b]) / previous[b] * 100)
+        for b, rent in priced.items()
+        if previous.get(b)
+    ]
+    rises = [c for c in changes if c[0] > 0]
+    falls = [c for c in changes if c[0] < 0]
+    return {
+        "label": f"Grade {grade}" if grade else "Not graded",
+        "priced": len(priced),
+        "median": statistics.median(priced.values()) if len(priced) >= MIN_SUMMARY_N else None,
+        "up": len(rises),
+        "down": len(falls),
+        "same": len(changes) - len(rises) - len(falls),
+        "rise": _average(rises),
+        "fall": _average(falls),
+        "change": statistics.fmean(pct for _, pct in changes) if changes else None,
+    }
+
+
+def _district_medians(rents, districts):
+    """Districts with enough rents at the end of one quarter, dearest first."""
+    groups = defaultdict(list)
+    for building, rent in rents.items():
+        if rent is not None:
+            groups[districts[building] or "No district"].append(rent)
+    rows = [
+        {"label": label, "priced": len(group), "median": statistics.median(group)}
+        for label, group in groups.items()
+        if len(group) >= MIN_SUMMARY_N
+    ]
+    return sorted(rows, key=lambda r: (-r["median"], -r["priced"], r["label"]))
+
+
+def rent_by_quarter(history, last_crawl, today):
+    """Rents by grade and by district at the end of each quarter, oldest quarter first.
+
+    `history` is OfficeRentHistory rows as dicts. A building keeps its latest
+    row until the next one, so a quarter without rows repeats the one before.
+    Crawl dates are not stored apart from the last one, so a quarter that every
+    crawl missed, with a later crawl after it, looks the same as a quarter
+    without changes. For the same reason, a building missed in one quarter and
+    seen in a later one counts as checked in both. `today` is the date in Ho Chi Minh City.
+    """
+    if not history or last_crawl is None:
+        return []
+    by_quarter = defaultdict(list)
+    for row in sorted(history, key=lambda r: r["observed_at"]):
+        by_quarter[_quarter(row["observed_at"].astimezone(HCM))].append(row)
+    crawled = last_crawl.astimezone(HCM).date()
+
+    quarters, rents, grades, districts, seen, previous = [], {}, {}, {}, {}, {}
+    for quarter in range(min(by_quarter), _quarter(crawled) + 1):
+        known = len(rents)
+        for row in by_quarter[quarter]:
+            low, high = row["rent_min_usd"], row["rent_max_usd"]
+            priced = low is not None and high is not None
+            rents[row["building_id"]] = float(low + high) / 2 if priced else None
+            grades[row["building_id"]] = row["building__grade"]
+            districts[row["building_id"]] = row["building__district"]
+            seen[row["building_id"]] = _quarter(row["building__last_seen_at"].astimezone(HCM))
+        # A rent no crawl has rechecked since the quarter began is old, not unchanged.
+        rechecked = {b: rent for b, rent in previous.items() if seen[b] >= quarter}
+        quarters.append(
+            {
+                "label": f"Q{quarter % 4 + 1} {quarter // 4}",
+                "unfinished": quarter == _quarter(today),
+                "data_up_to": crawled,
+                "has_previous": bool(quarters),
+                "first_seen": len(rents) - known,
+                "not_seen": len(previous) - len(rechecked),
+                "grades": [
+                    _grade_quarter(grade, rents, rechecked, grades)
+                    for grade in ("A", "B", "C", None)
+                ],
+                "districts": _district_medians(rents, districts),
+            }
+        )
+        previous = dict(rents)
+    return quarters
 
 
 def dashboard():

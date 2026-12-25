@@ -1,0 +1,96 @@
+{# Office rents by grade at the end of a quarter. Takes quarters (from office_analytics.rent_by_quarter), quarter (the one shown first) and min_summary_n. Every quarter is in the page and all but one are hidden, so the script switches them in place, keeps ?quarter= in the address for sharing, and tells the comparison form. Without scripts the Show button does the same with a reload, carrying the comparison's picks. #}
+{% if quarters %}
+<section id="quarters" class="mb-12">
+  <h2 class="text-xl mb-1">Rent by quarter</h2>
+  <p class="text-base text-muted mb-3">
+    Median asking rent by grade, in USD per m² per month. Each quarter uses the
+    last rent SaiPrice saw for each building by the end of that quarter, and
+    the grade the building has now. A grade with under {{ min_summary_n }}
+    priced buildings shows the count and no median.
+  </p>
+  <form method="get" action="#quarters" class="flex items-center gap-6">
+    {% if request.GET.a %}<input type="hidden" name="a" value="{{ request.GET.a }}">{% endif %}
+    {% if request.GET.b %}<input type="hidden" name="b" value="{{ request.GET.b }}">{% endif %}
+    {% if request.GET.compare_quarter %}<input type="hidden" name="compare_quarter" value="{{ compare_quarter.label }}">{% endif %}
+    <span class="py-3 text-xl">{% include "listings/_quarter_picker.html" with field="quarter" picked=quarter.label label="Quarter" %}</span>
+    <button type="submit" class="cursor-pointer py-3 font-medium text-muted transition-colors duration-300 hover:text-ink motion-reduce:transition-none">Show</button>
+  </form>
+  <script>
+    (() => {
+      const form = document.querySelector("#quarters form");
+      const picker = form.elements.quarter;
+      form.querySelector("button").hidden = true;
+      picker.addEventListener("change", () => {
+        document.querySelectorAll("[data-quarter]").forEach((el) => { el.hidden = el.dataset.quarter !== picker.value; });
+        const url = new URL(location);
+        url.searchParams.set("quarter", picker.value);
+        history.replaceState(null, "", url);
+        const kept = document.querySelector("#compare [name=quarter]");
+        if (kept) { kept.value = picker.value; kept.disabled = false; }
+      });
+    })();
+  </script>
+  {% for q in quarters reversed %}
+  <div data-quarter="{{ q.label }}"{% if q.label != quarter.label %} hidden{% endif %}>
+  <h3 class="text-base mt-2 mb-1">{{ q.label }}{% if q.unfinished %}, not finished yet. Data up to {{ q.data_up_to|date:"d/m/Y" }}.{% endif %}</h3>
+  {% if not q.has_previous %}
+  <p class="text-base text-muted mb-2">This is the first quarter with data, so there is nothing to compare{% if quarters|length == 1 %} yet{% endif %}.</p>
+  {% else %}
+  <p class="text-base text-muted mb-2">
+    Up, down and same compare each building with its own rent one quarter
+    earlier, and count only buildings with a rent in both quarters. The average
+    change includes the rents that stayed the same.
+  </p>
+  <p class="text-base text-muted mb-2">{{ q.first_seen }} building{{ q.first_seen|pluralize }} first seen by SaiPrice</p>
+  {% if q.not_seen %}
+  <p class="text-base text-muted mb-2">
+    {{ q.not_seen }} building{{ q.not_seen|pluralize }} not seen since the quarter began. Up, down and
+    same leave {{ q.not_seen|pluralize:"it,them" }} out, and the median keeps {{ q.not_seen|pluralize:"its last rent,their last rents" }}.
+  </p>
+  {% endif %}
+  {% endif %}
+  <div class="overflow-x-auto">
+    <table class="w-full text-base tabular-nums whitespace-nowrap">
+      <thead class="text-muted">
+        <tr class="border-b border-line">
+          <th scope="col" class="py-1 pr-3 text-left font-normal">Grade</th>
+          <th scope="col" class="py-1 px-3 text-center font-normal">Median</th>
+          <th scope="col" class="py-1 px-3 text-center font-normal">Priced</th>
+          {% if q.has_previous %}
+          <th scope="col" class="py-1 px-3 text-center font-normal">Up</th>
+          <th scope="col" class="py-1 px-3 text-center font-normal">Down</th>
+          <th scope="col" class="py-1 px-3 text-center font-normal">Same</th>
+          <th scope="col" class="py-1 px-3 text-center font-normal">Average rise, USD</th>
+          <th scope="col" class="py-1 px-3 text-center font-normal">Average fall, USD</th>
+          <th scope="col" class="py-1 pl-3 text-center font-normal">Average change</th>
+          {% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in q.grades %}
+        <tr class="even:bg-zebra">
+          <th scope="row" class="py-1 pr-3 text-left font-normal">{{ row.label }}</th>
+          <td class="py-1 px-3 text-center">{{ row.median|floatformat:1|default:"-" }}</td>
+          <td class="py-1 px-3 text-center">{{ row.priced }}</td>
+          {% if q.has_previous %}
+          <td class="py-1 px-3 text-center">{{ row.up }}</td>
+          <td class="py-1 px-3 text-center">{{ row.down }}</td>
+          <td class="py-1 px-3 text-center">{{ row.same }}</td>
+          <td class="py-1 px-3 text-center">{% if row.rise %}{{ row.rise.usd|floatformat:1 }} ({{ row.rise.pct|floatformat:1 }}%){% else %}-{% endif %}</td>
+          <td class="py-1 px-3 text-center">{% if row.fall %}{{ row.fall.usd|floatformat:1 }} ({{ row.fall.pct|floatformat:1 }}%){% else %}-{% endif %}</td>
+          <td class="py-1 pl-3 text-center">{% if row.change is None %}-{% else %}{% if row.change >= 0.05 %}+{% endif %}{{ row.change|floatformat:1 }}%{% endif %}</td>
+          {% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  </div>
+  {% endfor %}
+  <p class="text-base text-muted mt-2">
+    SaiPrice does not check whether a building has left the source, so a
+    building that left keeps its last rent here.
+  </p>
+</section>
+
+{% endif %}

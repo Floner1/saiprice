@@ -21,8 +21,8 @@ from listings.district_analytics import (
     trend_chart,
     weekly_trend,
 )
-from listings.models import Listing, ScoringRun, ScrapeRun
-from listings.office_analytics import dashboard as office_dashboard
+from listings.models import Listing, OfficeRentHistory, ScoringRun, ScrapeRun
+from listings.office_analytics import HCM, dashboard as office_dashboard, rent_by_quarter
 
 
 def district_order(name):
@@ -256,31 +256,40 @@ class PipelineHealthView(UserPassesTestMixin, TemplateView):
         return ctx
 
 
-def _comparison(rows, name, median, params):
+def _comparison(rows, name, median, params, names=()):
     """Two ranked rows picked by ?a= and ?b=, for the "asks about N times" line.
 
     Rows come sorted dearest first, so an unknown or missing pick falls back
     to the dearest and the cheapest. The picks keep the reader's order, so
     the ratio is a over b and can fall below 1. Every shown median is above
     zero: the apartment floor and published rents see to that.
+
+    `names` are districts a reader can pick without a row here. Picking one
+    puts it in `missing` and leaves the ratio out, so it is never swapped for
+    another district.
     """
     if len(rows) < 2:
         return None
     by_name = {r[name]: r for r in rows}
-    a = by_name.get(params.get("a"), rows[0])
-    b = by_name.get(params.get("b"), rows[-1])
-    ratio = a[median] / b[median]
+    names = by_name.keys() | set(names)
+    a = params.get("a") if params.get("a") in names else rows[0][name]
+    b = params.get("b") if params.get("b") in names else rows[-1][name]
+    missing = [n for n in (a, b) if n not in by_name]
+    ratio = None if missing else by_name[a][median] / by_name[b][median]
     return {
-        "names": sorted(by_name, key=district_order),
-        "a": a[name],
-        "b": b[name],
+        "names": sorted(names, key=district_order),
+        "a": a,
+        "b": b,
         "ratio": ratio,
-        "same": abs(ratio - 1) < 0.05,
-        "pickers": [
-            ("a", a[name], "First district"),
-            ("b", b[name], "Second district"),
-        ],
+        "missing": missing,
+        "same": ratio is not None and abs(ratio - 1) < 0.05,
+        "pickers": [("a", a, "First district"), ("b", b, "Second district")],
     }
+
+
+def _picked_quarter(quarters, label):
+    """The quarter with this label. A missing or unknown one gives the newest."""
+    return next((q for q in quarters if q["label"] == label), quarters[-1] if quarters else None)
 
 
 class OfficeDashboardView(TemplateView):
@@ -288,7 +297,28 @@ class OfficeDashboardView(TemplateView):
 
     def get_context_data(self, **kwargs):
         data = office_dashboard()
-        data["compare"] = _comparison(data["districts"], "label", "median", self.request.GET)
+        params = self.request.GET
+        quarters = data["quarters"] = rent_by_quarter(
+            OfficeRentHistory.objects.values(
+                "building_id",
+                "building__grade",
+                "building__district",
+                "building__last_seen_at",
+                "rent_min_usd",
+                "rent_max_usd",
+                "observed_at",
+            ),
+            data["dates"]["crawled"],
+            timezone.localdate(timezone=HCM),
+        )
+        # Two picks on purpose: the table and the comparison can show different quarters.
+        data["quarter"] = _picked_quarter(quarters, params.get("quarter"))
+        # A quarter with fewer than two ranked districts has nothing to compare.
+        comparable = data["compare_quarters"] = [q for q in quarters if len(q["districts"]) > 1]
+        compared = data["compare_quarter"] = _picked_quarter(comparable, params.get("compare_quarter"))
+        rows = compared["districts"] if compared else data["districts"]
+        names = {row["label"] for q in comparable for row in q["districts"]}
+        data["compare"] = _comparison(rows, "label", "median", params, names)
         return {**super().get_context_data(**kwargs), **data}
 
 
