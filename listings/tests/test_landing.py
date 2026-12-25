@@ -97,6 +97,20 @@ class LandingPageTests(TestCase):
         self.assertRegex(html, r'<a href="#how-it-works"[^>]*>How it works</a>')
         self.assertIn('<section id="how-it-works"', html)
 
+    def test_hero_has_no_skyline_image(self):
+        html = self.client.get("/").content.decode()
+        hero = re.search(r'<section id="hero".*?</section>', html, re.S).group()
+        self.assertNotIn("<img", hero)
+        self.assertNotIn("skyline", html)
+
+    def test_github_link_is_underlined_without_hovering(self):
+        html = self.client.get("/").content.decode()
+        classes = re.search(
+            r'<a href="https://github.com/Floner1/saiprice" class="([^"]*)">GitHub</a>', html
+        ).group(1).split()
+        self.assertIn("underline", classes)
+        self.assertFalse([name for name in classes if "after:" in name])
+
     def test_error_figure_is_the_quoted_sentence_only(self):
         text = _text(self.client.get("/").content.decode())
         self.assertIn(ERROR_SENTENCE, text)

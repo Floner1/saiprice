@@ -1,12 +1,12 @@
 {% extends "base.html" %}
-{% load static listing_extras %}
+{% load listing_extras %}
 {% block title %}SaiPrice · Ho Chi Minh City asking prices and typical asking prices{% endblock %}
 {% block description %}SaiPrice puts the asking price of a Ho Chi Minh City apartment next to the typical asking price for its size and district, so you can see what deserves a closer look.{% endblock %}
 
 {% block hero %}
-<section id="hero" class="relative overflow-hidden bg-ink text-card">
-  <div class="relative mx-auto max-w-2xl px-4 pt-12 lg:max-w-none lg:px-8 lg:py-24">
-    <div class="lg:w-1/2">
+<section id="hero" class="bg-ink text-card">
+  <div class="mx-auto max-w-2xl px-4 py-12 lg:max-w-none lg:px-8 lg:py-24">
+    <div>
       <h1 class="text-4xl text-balance sm:text-5xl lg:text-6xl">Ho Chi Minh City property prices deserve a clearer picture.</h1>
       <p class="mt-5 max-w-prose text-xl text-line lg:text-2xl">SaiPrice puts the asking price of a Ho Chi Minh City apartment next to the typical asking price for its size and district, so you can see what deserves a closer look.</p>
       <p class="mt-8 flex flex-wrap items-center gap-x-8 gap-y-2">
@@ -15,12 +15,11 @@
       </p>
     </div>
   </div>
-  <img src="{% static 'brand/landing-skyline.webp' %}" alt="The Ho Chi Minh City skyline across the Saigon River at night" width="2400" height="1600" class="mt-12 h-64 w-full object-cover object-[50%_55%] lg:absolute lg:inset-y-0 lg:right-0 lg:mt-0 lg:h-full lg:w-1/2 lg:mask-l-from-50%">
 </section>
 {% endblock %}
 
 {% block content %}
-{% with link="relative py-4 font-medium after:absolute after:bottom-2 after:left-0 after:h-0.5 after:w-full after:will-change-transform after:origin-left after:bg-current after:transition-transform after:duration-500 after:ease-out motion-reduce:after:transition-none after:scale-x-0 hover:after:scale-x-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" updated=last_updated|date:"d/m/Y" %}
+{% with updated=last_updated|date:"d/m/Y" %}
 
 
 <section id="proof" aria-label="What the listings page holds" class="mt-12 py-6 text-center">
@@ -184,7 +183,7 @@
       <p>An asking price is the price a seller or agent puts on a public listing. SaiPrice has no sale prices.</p>
       <p>A scraper on one local machine collects listings on a schedule. This site reads a copy of that database.{% if last_updated %} Last updated {{ updated }}.{% endif %}</p>
       <p>A listing counts as active until a crawl marks it delisted. That check rarely runs, so some listings may have left the market. Days the machine is off leave gaps.</p>
-      <p>The code is public on <a href="https://github.com/Floner1/saiprice" class="{{ link }} text-accent">GitHub</a>.</p>
+      <p>The code is public on <a href="https://github.com/Floner1/saiprice" class="text-accent underline">GitHub</a>.</p>
     </div>
     <dl class="mt-6 text-base lg:mt-0">
       <div class="flex justify-between gap-6 border-b border-line py-3"><dt class="text-muted">Listings and flags</dt><dd class="text-right"><a href="https://alonhadat.com.vn/" class="text-accent transition-colors duration-300 hover:text-ink motion-reduce:transition-none" target="_blank" rel="noopener noreferrer">alonhadat.com.vn</a></dd></div>
