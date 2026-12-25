@@ -59,11 +59,6 @@
   </div>
 
   <div>
-  {% if listing.description %}
-  <h2 class="mt-10 mb-4 border-b-2 border-ink pb-3 text-xl lg:first:mt-0">Description</h2>
-  <p class="whitespace-pre-line break-words text-base" lang="vi">{{ listing.description }}</p>
-  {% endif %}
-
   <h2 class="mt-10 mb-4 border-b-2 border-ink pb-3 text-xl lg:first:mt-0">Anomaly check</h2>
   {% if listing.anomaly_reason %}
     {% if listing.is_anomaly %}<p class="mb-2 text-lg font-semibold">Flagged as anomaly</p>{% endif %}

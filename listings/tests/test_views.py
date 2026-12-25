@@ -308,7 +308,7 @@ class DashboardListingDetailTests(TestCase):
         self.assertContains(response, "100 triệu")
         self.assertContains(response, "Phường Tân Phong")
         self.assertContains(response, "12 Nguyễn Văn Linh")
-        self.assertContains(response, "Nhà đẹp, sổ hồng riêng.")
+        self.assertNotContains(response, "Nhà đẹp, sổ hồng riêng.")
         self.assertContains(response, "<dd>3</dd>", html=True)
         self.assertContains(response, "<dd>2</dd>", html=True)
 
@@ -1438,7 +1438,7 @@ class PageLanguageTests(TestCase):
             with self.subTest(path=path):
                 self.assertIn(("8 tỷ", "en"), _text_langs(self._html(path)))
 
-    def test_detail_title_description_and_address_are_vietnamese(self):
+    def test_detail_title_and_address_are_vietnamese(self):
         listing = _make_listing(
             title="Nhà phố Phú Mỹ Hưng",
             description="Nhà đẹp, sổ hồng riêng.",
@@ -1446,7 +1446,7 @@ class PageLanguageTests(TestCase):
         )
         html = self._html(f"/listing/{listing.pk}/")
         self.assertRegex(html, r'<h1[^>]*lang="vi"[^>]*>Nhà phố Phú Mỹ Hưng</h1>')
-        self.assertRegex(html, r'<p[^>]*lang="vi"[^>]*>Nhà đẹp, sổ hồng riêng.</p>')
+        self.assertNotIn("Nhà đẹp, sổ hồng riêng.", html)
         self.assertRegex(
             html, r'<dd[^>]*lang="vi"[^>]*>12 Nguyễn Văn Linh, Phường Tân Phong, Quận 7, TP.HCM</dd>'
         )
