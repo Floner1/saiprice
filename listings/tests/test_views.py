@@ -255,6 +255,25 @@ class DashboardListingDetailTests(TestCase):
         self.assertContains(response, "Quận 7")
         self.assertContains(response, "Not scored yet.")
 
+    def test_posted_labels_say_the_date_can_be_a_refresh(self):
+        posted = timezone.now().date() - timedelta(days=5)
+        listing = _make_listing(
+            source_id="pr", url="https://alonhadat.com.vn/pr.html", posted_date=posted,
+        )
+        html = self.client.get(f"/listing/{listing.pk}/").content.decode()
+        self.assertIn(f">Posted or refreshed</dt><dd>{posted:%d/%m/%Y}</dd>", html)
+        self.assertIn(">Days since posted or refreshed</dt><dd>5</dd>", html)
+
+    def test_first_seen_is_the_first_scrape_even_when_the_first_price_was_negotiable(self):
+        listing = _make_listing(source_id="fs", url="https://alonhadat.com.vn/fs.html")
+        Listing.objects.filter(pk=listing.pk).update(
+            scraped_at=timezone.make_aware(datetime(2026, 12, 1, 12))
+        )
+        _with_history(listing, None, None, 8_000_000_000)
+
+        html = self.client.get(f"/listing/{listing.pk}/").content.decode()
+        self.assertIn("First seen by SaiPrice</dt><dd>01/12/2026</dd>", html)
+
     def test_null_district_renders_a_dash(self):
         listing = _make_listing(
             source_id="d0", url="https://homedy.com/d0-es0", district=None,
@@ -536,7 +555,7 @@ class ListingCardTests(TestCase):
         self.assertIn("51 m²", card)
         self.assertIn("2 beds", card)
         self.assertIn("Quận Bình Tân", card)
-        self.assertIn("posted 3 days ago", card)
+        self.assertIn("updated 3 days ago", card)
 
     def test_links_to_detail(self):
         listing = _make_listing(
@@ -566,7 +585,7 @@ class ListingCardTests(TestCase):
             observed_at=timezone.now() - timedelta(days=4),
         )
         card = render_to_string("listings/_listing_card.html", {"listing": listing})
-        self.assertIn("posted 4 days ago", card)
+        self.assertIn("updated 4 days ago", card)
 
 
 def _with_history(listing, *prices):
@@ -987,6 +1006,13 @@ class DesktopShellWidthTests(TestCase):
 
 
 class DistrictPricesViewTests(TestCase):
+    def test_date_is_the_last_sighting_not_today(self):
+        _fill("Quận 7", TY)
+        seen = timezone.now() - timedelta(days=3)
+        Listing.objects.update(last_seen_at=seen)
+
+        self.assertContains(self.client.get("/districts/"), f"up to {seen:%d/%m/%Y}.")
+
     def test_empty_database_says_so_and_draws_no_bar(self):
         response = self.client.get("/districts/")
 

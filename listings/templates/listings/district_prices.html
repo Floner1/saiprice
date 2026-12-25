@@ -15,7 +15,7 @@
   <summary class="cursor-pointer text-muted">How this is calculated</summary>
   <p class="text-muted mt-2">
     Listings come from alonhadat.com.vn and homedy.com, seen in the last
-    {{ fresh_days }} days, up to {% now "d/m/Y" %}. Asking prices, not sale prices. Listings with the same
+    {{ fresh_days }} days, up to {{ latest_seen|date:"d/m/Y" }}. Asking prices, not sale prices. Listings with the same
     price, area and district count once. A project posted many times at one
     starting price can pull a median. Apartments under {{ floor_million }}
     triệu/m² are left out as likely rents or mistyped prices. District names

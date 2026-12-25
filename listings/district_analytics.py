@@ -11,7 +11,7 @@ from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from zoneinfo import ZoneInfo
 
-from django.db.models import F, OuterRef, Q, Subquery
+from django.db.models import F, Max, OuterRef, Q, Subquery
 from django.utils import timezone
 
 from listings.ml.dataset import MAX_AREA_SQM, MAX_BEDROOMS
@@ -123,12 +123,10 @@ def dashboard(as_of=None):
     apartment's. A district under MIN_SUMMARY_N distinct rows goes to
     thin_districts and shows a count, never a figure.
     """
-    rows = district_stats(
-        Listing.objects.filter(
-            source_site__in=MARKET_SOURCES, property_type="apartment"
-        ),
-        as_of or timezone.now(),
+    apartments = Listing.objects.filter(
+        source_site__in=MARKET_SOURCES, property_type="apartment"
     )
+    rows = district_stats(apartments, as_of or timezone.now())
     for row in rows:
         for key in ("median", "p25", "p75"):
             row[f"{key}_million"] = _million(row[f"{key}_price_per_sqm"])
@@ -154,6 +152,7 @@ def dashboard(as_of=None):
         "axis_top": axis,
         "min_summary_n": MIN_SUMMARY_N,
         "fresh_days": FRESH_DAYS,
+        "latest_seen": apartments.aggregate(at=Max("last_seen_at"))["at"],
         "floor_million": APARTMENT_FLOOR_PER_SQM // 1_000_000,
     }
 

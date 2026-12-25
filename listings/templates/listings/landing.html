@@ -86,7 +86,8 @@
         </div>
         <div class="lg:grid lg:grid-cols-2 lg:items-center lg:gap-12">
           <dl class="text-lg">
-            {% with days=tour.days_on_market %}{% if days is not None %}<div class="flex justify-between border-b border-line py-3"><dt class="text-muted">Days since posted</dt><dd>{{ days }}</dd></div>{% endif %}{% endwith %}
+            {% with days=tour.days_on_market %}{% if days is not None %}<div class="flex justify-between border-b border-line py-3"><dt class="text-muted">Days since posted or refreshed</dt><dd>{{ days }}</dd></div>{% endif %}{% endwith %}
+            <div class="flex justify-between border-b border-line py-3"><dt class="text-muted">First seen by SaiPrice</dt><dd>{{ tour.scraped_at|date:"d/m/Y" }}</dd></div>
             <div class="flex justify-between border-b border-line py-3"><dt class="text-muted">Source</dt><dd><a class="text-accent" href="{{ tour.url }}" rel="nofollow noopener">{{ tour.source_site }} ↗</a></dd></div>
           </dl>
           {% include "listings/_tour_note.html" with text="The source can reset the posted date when an agent refreshes a listing, so this can understate how long it has been up. The link opens the original page." %}
@@ -102,7 +103,7 @@
     <div id="districts-view" class="mb-12 lg:mb-0">
       <h3 class="text-lg">Price per m² by district</h3>
       <p class="text-base text-muted">Median asking price for apartments for sale, last {{ district_view.fresh_days }} days, in triệu/m² (million VND per m²).</p>
-      <p class="mb-3 text-base text-muted">Listings come from alonhadat.com.vn and homedy.com, seen in the last {{ district_view.fresh_days }} days, up to {% now "d/m/Y" %}. These are the {{ districts|length }} highest of the {{ district_view.districts|length }} districts with enough listings for a median.</p>
+      <p class="mb-3 text-base text-muted">Listings come from alonhadat.com.vn and homedy.com, seen in the last {{ district_view.fresh_days }} days, up to {{ district_view.latest_seen|date:"d/m/Y" }}. These are the {{ districts|length }} highest of the {{ district_view.districts|length }} districts with enough listings for a median.</p>
       <div class="flex items-end gap-x-3 pb-1 border-b border-ink text-base text-muted" aria-hidden="true">
         <span class="hidden sm:block sm:w-44 shrink-0">District</span>
         <span class="flex-1"></span>

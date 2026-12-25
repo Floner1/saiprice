@@ -41,7 +41,7 @@ risking an orphan " · " when it parses null.
     {% if listing.bedrooms is not None %} · {{ listing.bedrooms }} bed{{ listing.bedrooms|pluralize }}{% endif %}
     {% if listing.district %} · {{ listing.district }}{% endif %}
     {# 1 query per card while posted_date is null (a fleet-wide parse break), free otherwise; annotate with api/views.py's DAYS_ON_MARKET_CALC if that lands #}
-    {% with days=listing.days_on_market %}{% if days is not None %} · posted {{ days }} day{{ days|pluralize }} ago{% endif %}{% endwith %}
+    {% with days=listing.days_on_market %}{% if days is not None %} · updated {{ days }} day{{ days|pluralize }} ago{% endif %}{% endwith %}
     {% with change=listing.last_price_change %}{% if change %} · <span class="whitespace-nowrap font-medium text-ink">Price {{ change.change|price_change }} on {{ change.observed_at|date:"j M" }} <span aria-hidden="true" class="text-xl leading-none">{% if change.change < 0 %}↓{% else %}↑{% endif %}</span></span>{% endif %}{% endwith %}
   </p>
   {% with text=listing.property_type|no_estimate %}{% if text %}<p class="text-base text-muted lg:col-span-3">{{ text }}</p>{% endif %}{% endwith %}

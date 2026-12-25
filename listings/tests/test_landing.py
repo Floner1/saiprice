@@ -237,6 +237,18 @@ class TourPickTests(TestCase):
             self.assertIn(label, _text(html))
         self.assertContains(response, f'href="/listing/{row.pk}/"')
 
+    def test_walkthrough_age_label_says_the_date_can_be_a_refresh(self):
+        _flagged(1, posted_date=timezone.now().date() - timedelta(days=5))
+        self.assertContains(self.client.get("/"), ">Days since posted or refreshed</dt><dd>5</dd>")
+
+    def test_walkthrough_shows_when_saiprice_first_saw_the_listing(self):
+        row = _flagged(1)
+        seen = timezone.now() - timedelta(days=40)
+        Listing.objects.filter(pk=row.pk).update(scraped_at=seen)
+        self.assertContains(
+            self.client.get("/"), f"First seen by SaiPrice</dt><dd>{seen:%d/%m/%Y}</dd>"
+        )
+
 
 class WalkthroughWarningTests(TestCase):
     LINE = (
@@ -258,6 +270,12 @@ class OtherViewsTests(TestCase):
         html = self.client.get("/").content.decode()
         self.assertNotIn('id="districts-view"', html)
         self.assertNotIn('id="offices-view"', html)
+
+    def test_district_view_date_is_the_last_sighting_not_today(self):
+        _fill("Quận 7", TY)
+        seen = timezone.now() - timedelta(days=3)
+        Listing.objects.update(last_seen_at=seen)
+        self.assertIn(f"up to {seen:%d/%m/%Y}.", _text(self.client.get("/").content.decode()))
 
     def test_district_and_office_views_shown_with_their_sources(self):
         _fill("Quận 7", TY)
