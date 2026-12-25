@@ -21,7 +21,7 @@ from listings.district_analytics import (
     trend_chart,
     weekly_trend,
 )
-from listings.models import Listing, OfficeRentHistory, ScoringRun, ScrapeRun
+from listings.models import Listing, OfficeRentHistory, OfficeSighting, ScoringRun, ScrapeRun
 from listings.office_analytics import HCM, dashboard as office_dashboard, rent_by_quarter
 
 
@@ -310,6 +310,7 @@ class OfficeDashboardView(TemplateView):
             ),
             data["dates"]["crawled"],
             timezone.localdate(timezone=HCM),
+            OfficeSighting.objects.values_list("building_id", "quarter"),
         )
         # Two picks on purpose: the table and the comparison can show different quarters.
         data["quarter"] = _picked_quarter(quarters, params.get("quarter"))

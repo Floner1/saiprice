@@ -4,7 +4,8 @@ from datetime import datetime
 from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
-from listings.models import OfficeBuilding, OfficeRentHistory
+from listings.models import OfficeBuilding, OfficeRentHistory, OfficeSighting
+from listings.office_analytics import HCM
 from listings.scraping.client import fetch
 from listings.scraping.parsers import RequiredFieldMissing
 from listings.scraping.sites import maisonoffice
@@ -14,7 +15,8 @@ def save_building(fields):
     """Upsert one building; True if it was new.
 
     A rent history row goes in on first sight and whenever the stored range
-    differs, compared before the overwrite -- the same order as upsert().
+    differs, compared before the overwrite -- the same order as upsert(). A
+    sighting row marks the first save of each quarter, changed rent or not.
     """
     now = timezone.now()
     existing = OfficeBuilding.objects.filter(source_id=fields["source_id"]).first()
@@ -32,6 +34,10 @@ def save_building(fields):
         OfficeRentHistory.objects.create(
             building=building, rent_min_usd=rent[0], rent_max_usd=rent[1], observed_at=now
         )
+    today = now.astimezone(HCM).date()
+    OfficeSighting.objects.get_or_create(
+        building=building, quarter=today.replace(month=today.month - (today.month - 1) % 3, day=1)
+    )
     return created
 
 

@@ -1,8 +1,8 @@
 from django.contrib import admin
 
 from .models import (
-    Agent, DistrictSnapshot, Listing, OfficeBuilding, OfficeRentHistory, PriceHistory,
-    ScoringRun, ScrapeRun,
+    Agent, DistrictSnapshot, Listing, OfficeBuilding, OfficeRentHistory, OfficeSighting,
+    PriceHistory, ScoringRun, ScrapeRun,
 )
 
 admin.site.register(Listing)
@@ -47,3 +47,4 @@ class OfficeBuildingAdmin(admin.ModelAdmin):
 
 
 admin.site.register(OfficeRentHistory)
+admin.site.register(OfficeSighting)

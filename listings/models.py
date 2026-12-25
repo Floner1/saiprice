@@ -303,3 +303,19 @@ class OfficeRentHistory(models.Model):
     rent_min_usd = models.DecimalField(max_digits=7, decimal_places=2, null=True)
     rent_max_usd = models.DecimalField(max_digits=7, decimal_places=2, null=True)
     observed_at = models.DateTimeField()
+
+
+class OfficeSighting(models.Model):
+    """One row per building per quarter in which a crawl saw it.
+
+    OfficeBuilding.last_seen_at keeps only the latest sighting, so without this
+    a building missed all quarter and seen in the next one looks unchanged, and
+    a quarter without a crawl looks like a quarter without rent changes.
+    """
+
+    building = models.ForeignKey(OfficeBuilding, on_delete=models.CASCADE)
+    # First day of the calendar quarter in Ho Chi Minh City.
+    quarter = models.DateField()
+
+    class Meta:
+        unique_together = (("building", "quarter"),)

@@ -33,7 +33,7 @@ There is one Django app, `listings`. A solo project has no reason to split it.
 listings/
   models.py              Listing, Agent, PriceHistory, ScrapeRun, ScoringRun,
                          DistrictSnapshot, OfficeBuilding, OfficeRentHistory,
-                         and PUBLIC_SOURCES
+                         OfficeSighting, and PUBLIC_SOURCES
   upsert.py              the one write path for listings
   scraping/
     client.py            HTTP session, per-host settings, retry, backoff,
@@ -69,6 +69,7 @@ Dashboard views query the ORM directly. They do not call the app's own API. That
 | `ScoringRun` | One row per `score_listings` invocation. |
 | `DistrictSnapshot` | One row per day, source, district and property type: median asking price per m², quartiles and counts. History only. No page reads it yet. |
 | `OfficeBuilding`, `OfficeRentHistory` | Office rents from maisonoffice.vn. Kept apart from `Listing` on purpose. |
+| `OfficeSighting` | One row per office building per quarter in which a crawl saw it. `/offices/` uses it to tell an unchanged rent from an unchecked one. |
 
 Decisions that shape the rest:
 

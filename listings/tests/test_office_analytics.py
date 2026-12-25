@@ -5,7 +5,7 @@ from unittest.mock import patch
 from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
 
-from listings.models import OfficeBuilding, OfficeRentHistory
+from listings.models import OfficeBuilding, OfficeRentHistory, OfficeSighting
 from listings.tests.test_views import compare_sentence
 from listings.office_analytics import (
     MIN_SUMMARY_N,
@@ -129,6 +129,8 @@ def _utc(*parts):
 
 
 OCT, NOV, FEB = _utc(2026, 10, 5), _utc(2026, 11, 5), _utc(2027, 2, 5)
+MAY = _utc(2027, 5, 5)
+Q1 = date(2027, 1, 1)
 
 
 def _h(building, rent, observed_at, grade="C", district="Quận 1", last_seen=FEB):
@@ -150,8 +152,8 @@ def _grade(quarter, label="Grade C"):
 
 
 class RentByQuarterTests(SimpleTestCase):
-    def _quarters(self, history, last_crawl=FEB, today=date(2027, 4, 1)):
-        return rent_by_quarter(history, last_crawl, today)
+    def _quarters(self, history, last_crawl=FEB, today=date(2027, 4, 1), sightings=()):
+        return rent_by_quarter(history, last_crawl, today, sightings)
 
     def test_no_history_gives_an_empty_result(self):
         self.assertEqual(self._quarters([]), [])
@@ -201,12 +203,27 @@ class RentByQuarterTests(SimpleTestCase):
         self.assertEqual((row["priced"], row["up"], row["down"], row["same"]), (3, 0, 0, 1))
         self.assertEqual(row["change"], 0)
 
-    def test_a_building_not_seen_since_the_quarter_began_is_left_out_of_the_comparison(self):
+    def test_a_building_not_seen_in_a_quarter_is_left_out_of_the_comparison(self):
         # Building 1 was rechecked in Q1, building 2 was not: its rent is old, not unchanged.
         history = [_h(1, 10, OCT), _h(2, 20, OCT, last_seen=NOV)]
         q4, q1 = self._quarters(history)
         self.assertEqual((q4["not_seen"], q1["not_seen"]), (0, 1))
         self.assertEqual((_grade(q1)["priced"], _grade(q1)["same"]), (2, 1))
+
+    def test_a_building_missed_one_quarter_and_seen_the_next_stays_out_of_the_first(self):
+        history = [_h(1, 10, OCT, last_seen=MAY), _h(2, 10, OCT, last_seen=MAY)]
+        _, q1, q2 = self._quarters(history, MAY, sightings=[(1, Q1)])
+        self.assertEqual((q1["label"], q1["not_seen"], _grade(q1)["same"]), ("Q1 2027", 1, 1))
+        self.assertEqual((q2["label"], q2["not_seen"], _grade(q2)["same"]), ("Q2 2027", 0, 2))
+
+    def test_a_quarter_no_crawl_reached_is_left_out(self):
+        q4, q2 = self._quarters([_h(1, 10, OCT, last_seen=MAY), _h(1, 11, MAY, last_seen=MAY)], MAY)
+        self.assertEqual((q4["label"], q2["label"], q2["previous"]), ("Q4 2026", "Q2 2027", "Q4 2026"))
+        self.assertEqual(_grade(q2)["up"], 1)
+
+    def test_a_past_quarter_with_a_crawl_and_no_changes_still_appears(self):
+        quarters = self._quarters([_h(1, 10, OCT, last_seen=MAY)], MAY, sightings=[(1, Q1)])
+        self.assertEqual([q["label"] for q in quarters], ["Q4 2026", "Q1 2027", "Q2 2027"])
 
     def test_last_seen_turns_over_at_midnight_in_ho_chi_minh_city(self):
         history = [
@@ -262,7 +279,7 @@ class RentByQuarterTests(SimpleTestCase):
         # Building 3 has no rent, and counts: it was still seen.
         history = [_h(1, 10, OCT), _h(1, 11, FEB), _h(2, 10, FEB), _h(3, None, FEB)]
         q4, q1 = self._quarters(history)
-        self.assertEqual((q4["has_previous"], q1["has_previous"]), (False, True))
+        self.assertEqual((q4["previous"], q1["previous"]), (None, "Q4 2026"))
         self.assertEqual(q1["first_seen"], 2)
 
     def test_only_a_quarter_that_has_not_ended_is_unfinished(self):
@@ -512,11 +529,21 @@ class OfficeDashboardViewTests(TestCase):
         picker = html[html.index('name="compare_quarter" aria-label') :].split("</select>")[0]
         self.assertNotIn("Q4 2026", picker)
 
+    def test_the_page_reads_past_sightings_and_names_the_quarter_it_compares_with(self):
+        self._history(1, "Quận 1", (10, OCT))
+        self._history(2, "Quận 1", (10, OCT))
+        OfficeBuilding.objects.update(last_seen_at=MAY)
+        OfficeSighting.objects.create(building=OfficeBuilding.objects.get(source_id="1"), quarter=Q1)
+        shown, _ = self._shown_and_hidden(self._quarters_html(MAY, quarter="Q1 2027"))
+        self.assertIn("1 building not seen in this quarter", shown["Q1 2027"])
+        self.assertIn("the last rent SaiPrice saw for it by the end of Q4 2026", shown["Q1 2027"])
+
     def test_the_page_says_how_many_buildings_were_not_seen_this_quarter(self):
         self._two_quarters()
-        OfficeBuilding.objects.filter(source_id="1").update(last_seen_at=NOV)
+        self._history(5, "Quận 1", (10, OCT))
+        OfficeBuilding.objects.filter(source_id="5").update(last_seen_at=NOV)
         shown, _ = self._shown_and_hidden(self._quarters_html(FEB))
-        self.assertIn("1 building not seen since the quarter began", shown["Q1 2027"])
+        self.assertIn("1 building not seen in this quarter", shown["Q1 2027"])
 
     def test_picking_only_a_table_quarter_leaves_the_comparison_on_the_newest(self):
         self._two_districts_over_two_quarters()

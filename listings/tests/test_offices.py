@@ -1,5 +1,6 @@
 import io
 import unicodedata
+from datetime import date, datetime, timezone as dt_timezone
 from decimal import Decimal
 from unittest.mock import Mock, patch
 
@@ -9,7 +10,7 @@ from django.utils import timezone
 
 from listings.management.commands import scrape_offices
 from listings.management.commands.scrape_offices import save_building
-from listings.models import OfficeBuilding, OfficeRentHistory
+from listings.models import OfficeBuilding, OfficeRentHistory, OfficeSighting
 from listings.scraping.parsers import RequiredFieldMissing
 from listings.scraping.sites import maisonoffice
 
@@ -327,6 +328,17 @@ class SaveBuildingTests(TestCase):
             [(Decimal("27"), Decimal("28")), (Decimal("29"), Decimal("30"))],
         )
 
+    def test_each_quarter_a_building_is_seen_in_is_recorded_once(self):
+        # 16:59 UTC on 31 December is still Q4 in Ho Chi Minh City, 18:00 UTC is Q1.
+        for moment in ((2026, 11, 2), (2026, 12, 31, 16, 59), (2026, 12, 31, 18), (2027, 3, 31)):
+            now = datetime(*moment, tzinfo=dt_timezone.utc)
+            with patch("django.utils.timezone.now", return_value=now):
+                save_building(_fields())
+        self.assertEqual(
+            list(OfficeSighting.objects.order_by("quarter").values_list("quarter", flat=True)),
+            [date(2026, 10, 1), date(2027, 1, 1)],
+        )
+
 
 class ScrapeOfficesSaveTests(TestCase):
     def _run(self, *extra, sitemap=HCM_SITEMAP_XML):
@@ -378,6 +390,7 @@ class ScrapeOfficesSaveTests(TestCase):
     def test_dry_run_writes_nothing(self):
         self._run("--dry-run")
         self.assertEqual(OfficeBuilding.objects.count(), 0)
+        self.assertEqual(OfficeSighting.objects.count(), 0)
 
 
 def _floor(text):

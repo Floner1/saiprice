@@ -182,25 +182,34 @@ def _district_medians(rents, districts):
     return sorted(rows, key=lambda r: (-r["median"], -r["priced"], r["label"]))
 
 
-def rent_by_quarter(history, last_crawl, today):
+def rent_by_quarter(history, last_crawl, today, sightings):
     """Rents by grade and by district at the end of each quarter, oldest quarter first.
 
     `history` is OfficeRentHistory rows as dicts. A building keeps its latest
     row until the next one, so a quarter without rows repeats the one before.
-    Crawl dates are not stored apart from the last one, so a quarter that every
-    crawl missed, with a later crawl after it, looks the same as a quarter
-    without changes. For the same reason, a building missed in one quarter and
-    seen in a later one counts as checked in both. `today` is the date in Ho Chi Minh City.
+    `today` is the date in Ho Chi Minh City. `sightings` is (building id,
+    quarter start) pairs from OfficeSighting. A history row and the last crawl
+    of a building prove a sighting too, which covers crawls from before that
+    table existed. A quarter in which no building was seen had no crawl, so it
+    is left out and the next one compares with the last quarter shown.
     """
     if not history or last_crawl is None:
         return []
+    seen = defaultdict(set)
+    for building, quarter_start in sightings:
+        seen[_quarter(quarter_start)].add(building)
     by_quarter = defaultdict(list)
     for row in sorted(history, key=lambda r: r["observed_at"]):
-        by_quarter[_quarter(row["observed_at"].astimezone(HCM))].append(row)
+        observed = _quarter(row["observed_at"].astimezone(HCM))
+        by_quarter[observed].append(row)
+        seen[observed].add(row["building_id"])
+        seen[_quarter(row["building__last_seen_at"].astimezone(HCM))].add(row["building_id"])
     crawled = last_crawl.astimezone(HCM).date()
 
-    quarters, rents, grades, districts, seen, previous = [], {}, {}, {}, {}, {}
+    quarters, rents, grades, districts, previous = [], {}, {}, {}, {}
     for quarter in range(min(by_quarter), _quarter(crawled) + 1):
+        if not seen[quarter]:
+            continue
         known = len(rents)
         for row in by_quarter[quarter]:
             low, high = row["rent_min_usd"], row["rent_max_usd"]
@@ -208,15 +217,14 @@ def rent_by_quarter(history, last_crawl, today):
             rents[row["building_id"]] = float(low + high) / 2 if priced else None
             grades[row["building_id"]] = row["building__grade"]
             districts[row["building_id"]] = row["building__district"]
-            seen[row["building_id"]] = _quarter(row["building__last_seen_at"].astimezone(HCM))
-        # A rent no crawl has rechecked since the quarter began is old, not unchanged.
-        rechecked = {b: rent for b, rent in previous.items() if seen[b] >= quarter}
+        # A rent no crawl rechecked in this quarter is old, not unchanged.
+        rechecked = {b: rent for b, rent in previous.items() if b in seen[quarter]}
         quarters.append(
             {
                 "label": f"Q{quarter % 4 + 1} {quarter // 4}",
                 "unfinished": quarter == _quarter(today),
                 "data_up_to": crawled,
-                "has_previous": bool(quarters),
+                "previous": quarters[-1]["label"] if quarters else None,
                 "first_seen": len(rents) - known,
                 "not_seen": len(previous) - len(rechecked),
                 "grades": [

@@ -33,18 +33,18 @@
   {% for q in quarters reversed %}
   <div data-quarter="{{ q.label }}"{% if q.label != quarter.label %} hidden{% endif %}>
   <h3 class="text-base mt-2 mb-1">{{ q.label }}{% if q.unfinished %}, not finished yet. Data up to {{ q.data_up_to|date:"d/m/Y" }}.{% endif %}</h3>
-  {% if not q.has_previous %}
+  {% if not q.previous %}
   <p class="text-base text-muted mb-2">This is the first quarter with data, so there is nothing to compare{% if quarters|length == 1 %} yet{% endif %}.</p>
   {% else %}
   <p class="text-base text-muted mb-2">
-    Up, down and same compare each building with its own rent one quarter
-    earlier, and count only buildings with a rent in both quarters. The average
-    change includes the rents that stayed the same.
+    Up, down and same compare each building with the last rent SaiPrice saw for
+    it by the end of {{ q.previous }}, and count only buildings with a rent in
+    both quarters. The average change includes the rents that stayed the same.
   </p>
   <p class="text-base text-muted mb-2">{{ q.first_seen }} building{{ q.first_seen|pluralize }} first seen by SaiPrice</p>
   {% if q.not_seen %}
   <p class="text-base text-muted mb-2">
-    {{ q.not_seen }} building{{ q.not_seen|pluralize }} not seen since the quarter began. Up, down and
+    {{ q.not_seen }} building{{ q.not_seen|pluralize }} not seen in this quarter. Up, down and
     same leave {{ q.not_seen|pluralize:"it,them" }} out, and the median keeps {{ q.not_seen|pluralize:"its last rent,their last rents" }}.
   </p>
   {% endif %}
@@ -56,7 +56,7 @@
           <th scope="col" class="py-1 pr-3 text-left font-normal">Grade</th>
           <th scope="col" class="py-1 px-3 text-center font-normal">Median</th>
           <th scope="col" class="py-1 px-3 text-center font-normal">Priced</th>
-          {% if q.has_previous %}
+          {% if q.previous %}
           <th scope="col" class="py-1 px-3 text-center font-normal">Up</th>
           <th scope="col" class="py-1 px-3 text-center font-normal">Down</th>
           <th scope="col" class="py-1 px-3 text-center font-normal">Same</th>
@@ -72,7 +72,7 @@
           <th scope="row" class="py-1 pr-3 text-left font-normal">{{ row.label }}</th>
           <td class="py-1 px-3 text-center">{{ row.median|floatformat:1|default:"-" }}</td>
           <td class="py-1 px-3 text-center">{{ row.priced }}</td>
-          {% if q.has_previous %}
+          {% if q.previous %}
           <td class="py-1 px-3 text-center">{{ row.up }}</td>
           <td class="py-1 px-3 text-center">{{ row.down }}</td>
           <td class="py-1 px-3 text-center">{{ row.same }}</td>
